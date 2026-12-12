@@ -1,0 +1,4 @@
+{
+  "installOn": ["package.json", "package-lock.json"],
+  "restartOn": ["server.js", "app.js", "db.js", "public/**"]
+}

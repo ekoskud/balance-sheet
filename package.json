@@ -1,0 +1,16 @@
+{
+  "name": "balance-sheet-app",
+  "version": "1.0.0",
+  "description": "Self-hosted tracker for bank account balances and personal assets",
+  "main": "server.js",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.1"
+  }
+}

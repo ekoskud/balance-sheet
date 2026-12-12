@@ -1,0 +1,16 @@
+services:
+  balance-sheet:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      # Set to "true" once the app is served over HTTPS (for example behind Caddy or nginx).
+      COOKIE_SECURE: "false"
+      # Number of reverse proxies in front of the app (0 when none).
+      TRUST_PROXY: "0"
+    volumes:
+      - balance-sheet-data:/data
+
+volumes:
+  balance-sheet-data:
