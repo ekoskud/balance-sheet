@@ -1,7 +1,7 @@
 FROM node:22-slim
 
 WORKDIR /app
-ENV NODE_ENV=production DATA_DIR=/data PORT=5000
+ENV NODE_ENV=production DATA_DIR=/data PORT=5000 HOST=0.0.0.0
 
 COPY package*.json ./
 RUN npm ci --omit=dev

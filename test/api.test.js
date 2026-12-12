@@ -55,6 +55,15 @@ test('requires sign-in for data', async () => {
   await s.close();
 });
 
+test('config exposes the optional hub URL without sign-in', async () => {
+  let s = await start();
+  assert.deepEqual((await client(s.base).call('GET', '/api/config')).json, { hubUrl: null });
+  await s.close();
+  s = await start({ hubUrl: 'https://hub.example/' });
+  assert.deepEqual((await client(s.base).call('GET', '/api/config')).json, { hubUrl: 'https://hub.example/' });
+  await s.close();
+});
+
 test('first PIN creates the only account, session cookie, logout', async () => {
   const s = await start();
   const c = client(s.base);

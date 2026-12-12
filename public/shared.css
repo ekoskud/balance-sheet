@@ -3,8 +3,8 @@
  * Shares design tokens with Kartu Kredit Tracker (keep values in sync); rules here cover Balance Sheet components only.
  * Loaded after style.css so these foundations override older local values; app accents stay in style.css.
  */
-@font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
-@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 
 :root {
   color-scheme: light;
@@ -143,6 +143,7 @@ input.pin::placeholder { letter-spacing: 0.6em; }
 .art-title { font-size: 40px; line-height: 1.05; letter-spacing: -0.045em; font-weight: 500; margin-top: 14px; }
 .auth-pane { display: flex; flex-direction: column; min-height: 100vh; padding: 28px clamp(24px, 5vw, 64px); background: var(--ds-surface); }
 .auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auth-tools { display: flex; align-items: center; gap: 8px; }
 .auth {
   flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 10px;
   width: 100%; max-width: 360px; min-height: 0; margin: 0 auto; padding: 40px 0; background: none;

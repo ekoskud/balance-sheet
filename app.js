@@ -141,6 +141,8 @@ function createApp(opts) {
   // allowAnyHost is only used by the Figma preview, which is reached through its own proxy.
   const allowedHosts = new Set([...LOOPBACK_HOSTS, ...(opts.allowedHosts || [])].map((h) => h.toLowerCase()));
   const allowAnyHost = !!opts.allowAnyHost;
+  // Optional link back to a dashboard that hosts this app (hidden when unset).
+  const hubUrl = opts.hubUrl || null;
   const cookieOpts = { httpOnly: true, sameSite: cookieSameSite, secure: cookieSecure, partitioned: cookiePartitioned || undefined, path: '/' };
   const app = express();
   app.disable('x-powered-by');
@@ -362,6 +364,7 @@ function createApp(opts) {
   const lockedMsg = { error: 'Too many wrong PINs. Try again in 15 minutes.' };
 
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/config', (req, res) => res.json({ hubUrl }));
 
   app.get('/api/auth/status', (req, res) => {
     res.json({ hasUsers: q.userCount.get().n > 0 });

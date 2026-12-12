@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     environment:
       # Set to "true" once the app is served over HTTPS (for example behind Caddy or nginx).
       COOKIE_SECURE: "false"

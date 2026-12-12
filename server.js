@@ -13,6 +13,8 @@ const db = openDb(path.join(dataDir, 'balance-sheet.db'));
 // Figma Make shows the dev server inside a cross-site iframe, so only there the app may be
 // framed by Figma and its session cookie must be partitioned (SameSite=None; Secure).
 const inFigma = !!process.env.FIGMA;
+// Link back to a hub/dashboard; only http(s) URLs or same-origin paths are accepted.
+const hubUrl = /^(https?:\/\/|\/(?![/\\]))/i.test(process.env.HUB_URL || '') ? process.env.HUB_URL : null;
 const app = createApp({
   db,
   // Browsers accept Secure cookies on http://localhost, so Secure is on unless explicitly disabled
@@ -21,6 +23,7 @@ const app = createApp({
   allowedHosts: (process.env.ALLOWED_HOSTS || '').split(',').map((h) => h.trim()).filter(Boolean),
   allowAnyHost: inFigma,
   trustProxy: process.env.TRUST_PROXY || '',
+  hubUrl,
   ...(inFigma && {
     cookieSameSite: 'none',
     cookiePartitioned: true,

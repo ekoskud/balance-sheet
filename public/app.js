@@ -16,7 +16,7 @@
   /* ---------- the three record kinds ---------- */
   var K = {
     account: {
-      list: 'accounts', api: '/api/accounts', vkey: 'balance', route: 'accounts', icon: 'bank', cls: 'k-a',
+      list: 'accounts', api: 'api/accounts', vkey: 'balance', route: 'accounts', icon: 'bank', cls: 'k-a',
       title: 'Bank balances', short: 'Banks', one: 'Account', add: 'Add account', typesKey: 'accountTypes', typeField: 'type',
       group: function (x) { return x.bank || 'Other'; },
       sorts: [['group', 'Group by bank'], ['val', 'Highest balance'], ['old', 'Least recently updated']],
@@ -24,7 +24,7 @@
       cardEmpty: 'Record each bank account or e-wallet with its current balance.'
     },
     asset: {
-      list: 'assets', api: '/api/assets', vkey: 'value', route: 'assets', icon: 'gem', cls: 'k-s',
+      list: 'assets', api: 'api/assets', vkey: 'value', route: 'assets', icon: 'gem', cls: 'k-s',
       title: 'Personal assets', short: 'Assets', one: 'Asset', add: 'Add asset', typesKey: 'assetCategories', typeField: 'category',
       group: function (x) { return x.category || 'Other'; },
       sorts: [['group', 'Group by category'], ['val', 'Highest value'], ['acq_old', 'Oldest acquired'], ['acq_new', 'Newest acquired']],
@@ -32,7 +32,7 @@
       cardEmpty: 'Record property, vehicles, investments, gold and other valuables.'
     },
     debt: {
-      list: 'liabilities', api: '/api/liabilities', vkey: 'balance', route: 'debts', icon: 'card', cls: 'k-d',
+      list: 'liabilities', api: 'api/liabilities', vkey: 'balance', route: 'debts', icon: 'card', cls: 'k-d',
       title: 'Debts', short: 'Debts', one: 'Debt', add: 'Add debt', typesKey: 'liabilityTypes', typeField: 'type',
       group: function (x) { return x.type || 'Other'; },
       sorts: [['group', 'Group by type'], ['val', 'Largest balance'], ['rate', 'Highest interest'], ['old', 'Least recently updated']],
@@ -121,7 +121,8 @@
     pie: 'M12 3v9h9A9 9 0 1 1 12 3zM15 3.5A9 9 0 0 1 20.5 9H15z'
     , sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
     moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
-    monitor: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4'
+    monitor: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
+    grid: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z'
   };
   function icon(name, cls) {
     var s = svg('svg', { viewBox: '0 0 24 24', class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', focusable: 'false' });
@@ -237,14 +238,21 @@
   }
 
   /* ---------- boot & auth ---------- */
-  function loadState() { return api('GET', '/api/state').then(function (st) { S = st; }); }
+  // Optional link back to the dashboard this app is served from (HUB_URL on the server).
+  var HUB = null;
+  function hubBtn() {
+    return HUB ? h('a', { class: 'iconbtn hub-btn', href: HUB, title: 'Dashboard', 'aria-label': 'Back to dashboard' }, icon('grid')) : null;
+  }
+  function loadState() { return api('GET', 'api/state').then(function (st) { S = st; }); }
   function boot() {
-    api('GET', '/api/me').then(function (me) {
-      if (me.needsPin) return showSetPin(null);
-      return loadState().then(showApp);
-    }).catch(function (e) {
-      if (e.status === 401) showAuth(''); else showFatal(e);
-    });
+    api('GET', 'api/config').then(function (c) { HUB = (c && c.hubUrl) || null; }, function () {})
+      .then(function () { return api('GET', 'api/me'); })
+      .then(function (me) {
+        if (me.needsPin) return showSetPin(null);
+        return loadState().then(showApp);
+      }).catch(function (e) {
+        if (e.status === 401) showAuth(''); else showFatal(e);
+      });
   }
   function authShell() {
     closeEditor(true);
@@ -258,7 +266,7 @@
       h('main', { class: 'auth-pane' },
         h('div', { class: 'auth-top' },
           h('div', { class: 'brand' }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
-          themeBtn()),
+          h('div', { class: 'auth-tools' }, hubBtn(), themeBtn())),
         card,
         h('p', { class: 'auth-foot' }, icon('lock'), 'Your data stays on your own server.'))));
     return card;
@@ -296,7 +304,7 @@
       if (!isPin(n1.value)) { err.textContent = 'Use a PIN of exactly 6 digits.'; n1.focus(); return; }
       if (n1.value !== n2.value) { err.textContent = 'The two PINs do not match.'; n2.focus(); return; }
       btn.disabled = true;
-      api('POST', '/api/auth/pin', { current: cur ? cur.value : oldCred, next: n1.value })
+      api('POST', 'api/auth/pin', { current: cur ? cur.value : oldCred, next: n1.value })
         .then(function () { return loadState(); }).then(showApp)
         .catch(function (e) { err.textContent = e.message; btn.disabled = false; });
     });
@@ -307,7 +315,7 @@
   }
 
   function showAuth(note) {
-    api('GET', '/api/auth/status').then(function (st) {
+    api('GET', 'api/auth/status').then(function (st) {
       var isReg = !st.hasUsers;
       var err = h('p', { class: 'warnline', 'aria-live': 'polite' });
       var pw = pinInput('auth-pw', isReg ? 'new-password' : 'current-password', isReg ? 6 : 200, true);
@@ -326,7 +334,7 @@
         if (isReg && pw.value !== pw2.value) { err.textContent = 'The two PINs do not match.'; pw2.focus(); return; }
         if (!pw.value) { err.textContent = 'Enter your PIN.'; pw.focus(); return; }
         btn.disabled = true;
-        api('POST', isReg ? '/api/auth/register' : '/api/auth/login', { pin: pw.value })
+        api('POST', isReg ? 'api/auth/register' : 'api/auth/login', { pin: pw.value })
           .then(function (r) {
             if (r && r.needsPin) return showSetPin(pw.value);
             return loadState().then(showApp);
@@ -347,7 +355,7 @@
   function signOut(note) {
     var msg = typeof note === 'string' ? note : '';
     S = null;
-    api('POST', '/api/auth/logout', {}).then(function () { history.replaceState(null, '', location.pathname); showAuth(msg); }, function () { showAuth(msg); });
+    api('POST', 'api/auth/logout', {}).then(function () { history.replaceState(null, '', location.pathname); showAuth(msg); }, function () { showAuth(msg); });
   }
 
   /* ---------- auto-lock after inactivity ---------- */
@@ -381,6 +389,7 @@
         h('a', { class: 'brand', href: '#overview', 'aria-label': 'Balance Sheet, overview' }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
         h('nav', { class: 'navlist', id: 'nav', 'aria-label': 'Pages' }),
         h('div', { class: 'tools' },
+          hubBtn(),
           themeBtn(),
           privacyBtn(),
           h('button', { class: 'iconbtn', type: 'button', onclick: function () { signOut(''); }, title: 'Lock', 'aria-label': 'Lock and sign out' }, icon('lock')))),
@@ -900,7 +909,7 @@
         h('div', { class: 'actions' },
           h('button', { class: 'btn danger sm', id: 'base-confirm', type: 'button', onclick: function () {
             var b = pendingBase; pendingBase = null;
-            mutate(api('PUT', '/api/settings', { base: b }), 'Base currency set to ' + b);
+            mutate(api('PUT', 'api/settings', { base: b }), 'Base currency set to ' + b);
           }, text: 'Switch to ' + pendingBase }),
           h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingBase = null; renderSettings(); $('base-cur').focus(); }, text: 'Cancel' }))));
     }
@@ -915,11 +924,11 @@
       var inp = h('input', { type: 'text', inputmode: 'decimal', id: 'rate-' + c, value: S.rates[c] ? String(S.rates[c]) : '', placeholder: 'Not set', autocomplete: 'off' });
       inp.addEventListener('change', function () {
         var raw = inp.value.trim();
-        if (raw === '') return mutate(api('DELETE', '/api/rates/' + c), 'Exchange rate cleared');
+        if (raw === '') return mutate(api('DELETE', 'api/rates/' + c), 'Exchange rate cleared');
         var v = parseNum(raw);
         // Invalid input is reported instead of silently deleting the saved rate.
         if (!(v > 0)) { banner('Enter the ' + c + ' rate as a number greater than zero, for example 16250.'); inp.focus(); return; }
-        mutate(api('PUT', '/api/rates/' + c, { rate: v }), 'Exchange rate saved');
+        mutate(api('PUT', 'api/rates/' + c, { rate: v }), 'Exchange rate saved');
       });
       return h('div', { class: 'rate' + (S.rates[c] ? '' : ' missing') },
         h('label', { for: 'rate-' + c, class: 'num' }, h('span', { class: 'ccy', text: c }), '1 ' + c + ' ='),
@@ -950,11 +959,11 @@
     el.append(sectionHead('file', 'Export & backup', 'CSV files open in any spreadsheet. A backup file can restore everything later, on this or another server.'),
       h('p', { class: 'sub-l', text: 'Spreadsheets' }),
       h('div', { class: 'actions split' }, KIND_ORDER.map(function (k) {
-        return h('a', { class: 'btn ghost', href: '/api/export/' + K[k].list + '.csv', download: true }, icon('download'), K[k].title);
+        return h('a', { class: 'btn ghost', href: 'api/export/' + K[k].list + '.csv', download: true }, icon('download'), K[k].title);
       })),
       h('p', { class: 'sub-l', text: 'Full backup' }),
       h('div', { class: 'actions split' },
-        h('a', { class: 'btn', href: '/api/export/backup.json', download: true }, icon('download'), 'Download backup'),
+        h('a', { class: 'btn', href: 'api/export/backup.json', download: true }, icon('download'), 'Download backup'),
         h('button', { class: 'btn ghost', type: 'button', onclick: function () { file.value = ''; file.click(); } }, icon('upload'), 'Restore from backup'),
         file));
     if (pendingImport) {
@@ -965,7 +974,7 @@
         h('div', { class: 'actions' },
           h('button', { class: 'btn danger sm', id: 'import-confirm', type: 'button', onclick: function (ev) {
             var p = pendingImport; pendingImport = null; ev.currentTarget.disabled = true;
-            mutate(api('POST', '/api/import', p.body), 'Backup restored');
+            mutate(api('POST', 'api/import', p.body), 'Backup restored');
           }, text: 'Replace everything' }),
           h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingImport = null; renderExport(); }, text: 'Cancel' }))));
     }
@@ -991,7 +1000,7 @@
       if (!isPin(nxt.value)) { err.textContent = 'Use a new PIN of exactly 6 digits.'; nxt.focus(); return; }
       if (nxt.value !== nxt2.value) { err.textContent = 'The two new PINs do not match.'; nxt2.focus(); return; }
       btn.disabled = true;
-      api('POST', '/api/auth/pin', { current: cur.value, next: nxt.value }).then(function () {
+      api('POST', 'api/auth/pin', { current: cur.value, next: nxt.value }).then(function () {
         cur.value = ''; nxt.value = ''; nxt2.value = ''; btn.disabled = false;
         toast('PIN changed. Other devices were signed out.', true);
         loadDevices();
@@ -1007,13 +1016,13 @@
   function loadDevices() {
     var el = $('devices');
     if (!el) return;
-    api('GET', '/api/me').then(function (me) {
+    api('GET', 'api/me').then(function (me) {
       el.textContent = '';
       var n = me.otherSessions || 0;
       var b = h('button', { class: 'btn ghost sm', type: 'button', disabled: !n, text: 'Sign out others' });
       b.addEventListener('click', function () {
         b.disabled = true;
-        api('POST', '/api/auth/logout-others', {}).then(function (r) {
+        api('POST', 'api/auth/logout-others', {}).then(function (r) {
           toast(plural(r.signedOut, 'device', 'devices') + ' signed out', true); loadDevices();
         }, function (e) { if (e.status === 401) return sessionExpired(); banner(e.message); b.disabled = false; });
       });

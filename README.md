@@ -41,9 +41,12 @@ Environment variables (see `.env.example`):
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `5000` | Port to listen on |
+| `HOST` | `127.0.0.1` (`0.0.0.0` in Docker) | Address to bind to |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Folder for the SQLite database |
 | `COOKIE_SECURE` | `false` | Set to `true` when served over HTTPS |
 | `TRUST_PROXY` | `0` | Number of reverse proxies in front of the app |
+| `ALLOWED_HOSTS` | (none) | Comma-separated host names the app answers to besides localhost (required behind a proxy, for example `balance.example.com`) |
+| `HUB_URL` | (none) | Optional link back to a dashboard; when set, a "Dashboard" button appears in the sidebar, mobile top bar and sign-in screen |
 
 ## Putting it on the internet
 
@@ -54,6 +57,23 @@ balance.example.com {
   reverse_proxy localhost:5000
 }
 ```
+
+Add the public host name to `ALLOWED_HOSTS`; requests for any other host are refused (`421`). Keep the proxy's `Host` header as is (Caddy and nginx `proxy_set_header Host $host` do).
+
+### Under a path prefix
+
+Every URL in the browser app is relative, so it can also be served under a sub-path, with the proxy stripping the prefix. Example for `https://example.com/balance/`:
+
+```
+example.com {
+  redir /balance /balance/ 308
+  handle_path /balance/* {
+    reverse_proxy localhost:5000
+  }
+}
+```
+
+The page must be opened with the trailing slash (`/balance/`), hence the redirect. Set `ALLOWED_HOSTS=example.com`, and optionally `HUB_URL=/` to link back to the site's dashboard.
 
 Without HTTPS, PINs and sessions travel unencrypted, so use it only on a trusted home network.
 
@@ -106,6 +126,7 @@ All data routes need the session cookie. JSON in, JSON out. Each change returns 
 
 | Route | Purpose |
 | --- | --- |
+| `GET /api/config` | Client settings (`hubUrl`) |
 | `GET /api/auth/status` | Whether any user exists and whether registration is open |
 | `POST /api/auth/register`, `/login`, `/logout`, `/pin` | Account handling |
 | `GET /api/state` | Everything for the signed-in user |
