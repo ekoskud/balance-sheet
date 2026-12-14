@@ -27,6 +27,18 @@ const toMinor = (n, c) => Math.round(n * 10 ** exp(c));
 const fromMinor = (m, c) => m / 10 ** exp(c);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
+/** Reads public/index.html once and appends ?v=<sha256 prefix> to local ./*.js and ./*.css URLs. */
+function versionedIndexHtml(publicDir) {
+  const fs = require('fs');
+  const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+  return html.replace(/(\s(?:href|src)=")\.\/([\w./-]+\.(?:js|css))"/g, (m, pre, file) => {
+    const p = path.join(publicDir, file);
+    if (!p.startsWith(publicDir + path.sep) || !fs.existsSync(p)) return m;
+    const v = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 10);
+    return `${pre}./${file}?v=${v}"`;
+  });
+}
+
 function isValidDate(s) {
   if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const d = new Date(s + 'T00:00:00Z');
@@ -591,7 +603,14 @@ function createApp(opts) {
 
   /* ---------- static + errors ---------- */
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
-  app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true }));
+  // index.html is served with content-hashed asset URLs (?v=<hash>) so a CDN-forced browser
+  // cache TTL on .js/.css cannot keep stale assets alive after a deploy.
+  const indexHtml = versionedIndexHtml(path.join(__dirname, 'public'));
+  app.get(['/', '/index.html'], (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.type('html').send(indexHtml);
+  });
+  app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true, index: false }));
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     console.error(err);

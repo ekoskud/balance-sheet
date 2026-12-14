@@ -411,3 +411,20 @@ test('localhost hardening: host allowlist, same-origin writes only, own cookie n
   assert.equal(await rawStatus(s2.base, '/api/health', 'other.example'), 421);
   await s2.close();
 });
+
+test('index.html cache-busts local assets and versioned assets still load', async () => {
+  const s = await start();
+  const c = client(s.base);
+  const r = await c.call('GET', '/');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /text\/html/);
+  assert.equal(r.headers.get('cache-control'), 'no-cache');
+  const urls = [...r.text.matchAll(/<(?:script|link rel="stylesheet")[^>]*\s(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 7);
+  for (const u of urls) assert.match(u, /^\.\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{10}$/);
+  assert.match(r.text, /href="\.\/favicon\.svg"/);
+  const js = await c.call('GET', '/app.js?v=whatever');
+  assert.equal(js.status, 200);
+  assert.match(js.headers.get('content-type'), /javascript/);
+  await s.close();
+});
