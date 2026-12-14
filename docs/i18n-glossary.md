@@ -1,4 +1,4 @@
-# Ledger Suite i18n glossary (English → Indonesian)
+# NyuciYuk Suite i18n glossary (English → Indonesian)
 
 Shared by every app in the suite (hub, Balance Sheet, Kartu Kredit, Garasi). Keep this file identical in all repos.
 
@@ -15,7 +15,8 @@ Shared by every app in the suite (hub, Balance Sheet, Kartu Kredit, Garasi). Kee
 - Dates and month names follow the language (`Intl` with `I18N.locale`). Money formatting does not change with the language.
 - Tone (id): standard but friendly, like a good Indonesian fintech app. Address the user as **Anda** (not "kamu"),
   short imperative verbs on buttons ("Simpan", "Tambah kartu"), sentence case, no exclamation marks.
-  Keep established loanwords/brand terms: PIN, CSV, PDF, e-wallet, paylater, dashboard.
+  Keep established loanwords/brand terms: PIN, CSV, PDF, e-wallet, paylater, dashboard. The suite name
+  "NyuciYuk Suite" is never translated.
 - Server error messages stay English in the API (backward compatible); clients map known messages with `I18N.srv()`.
 - Theme follows the same model: `localStorage["suite-theme"]` (`system` / `light` / `dark`), shared by every app on the
   same origin and synced across tabs. Vanilla apps use `public/theme.js` (byte-identical, loaded in `<head>`), which also

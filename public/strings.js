@@ -246,7 +246,7 @@
     'settings.lockNowDesc': 'Sign out on this device. Your PIN unlocks it again.',
     'settings.data': 'Data & backup',
     'settings.about': 'About',
-    'settings.aboutDesc': 'Part of Ledger Suite. Your data stays on your own server.',
+    'settings.aboutDesc': 'Part of NyuciYuk Suite. Your data stays on your own server.',
     'cur.rates': 'Exchange rates',
     'cur.ratesDesc': '1 unit of each currency, in {base}.',
 
@@ -526,7 +526,7 @@
     'settings.lockNowDesc': 'Keluar dari perangkat ini. Buka lagi dengan PIN Anda.',
     'settings.data': 'Data & cadangan',
     'settings.about': 'Tentang',
-    'settings.aboutDesc': 'Bagian dari Ledger Suite. Data Anda tetap di server Anda sendiri.',
+    'settings.aboutDesc': 'Bagian dari NyuciYuk Suite. Data Anda tetap di server Anda sendiri.',
     'cur.rates': 'Kurs',
     'cur.ratesDesc': '1 unit tiap mata uang, dalam {base}.',
 
