@@ -171,6 +171,9 @@ test('CSV export, with formula injection neutralised', async () => {
   assert.match(r.text, /'=HYPERLINK/);
   assert.match(r.text, /"a, ""b"""/);
   assert.equal((await c.call('GET', '/api/export/assets.csv')).status, 200);
+  assert.match(r.text, /^\uFEFF?Bank,Account name,Type,/);
+  const id = await c.call('GET', '/api/export/accounts.csv?lang=id');
+  assert.match(id.text, /^\uFEFF?Bank,Nama rekening,Jenis,Mata uang,Saldo,/);
   await s.close();
 });
 

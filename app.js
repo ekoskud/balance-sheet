@@ -513,9 +513,16 @@ function createApp(opts) {
     res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"` });
     res.send('\uFEFF' + csv(rows));
   }
+  // Column headers follow the UI language (?lang=id); the cells stay as stored.
+  const CSV_HEAD_ID = {
+    Bank: 'Bank', 'Account name': 'Nama rekening', Type: 'Jenis', Currency: 'Mata uang', Balance: 'Saldo', 'Last updated': 'Terakhir diperbarui',
+    Note: 'Catatan', Name: 'Nama', Category: 'Kategori', 'Estimated value': 'Perkiraan nilai', Acquired: 'Tanggal perolehan',
+    'Value last updated': 'Nilai terakhir diperbarui', Lender: 'Pemberi pinjaman', 'Amount owed': 'Jumlah utang', 'Interest % per year': 'Bunga % per tahun',
+  };
   for (const k of kinds) {
     app.get('/api/export/' + k.name + '.csv', requireAuth, (req, res) => {
-      sendCsv(res, k.csv.file, [k.csv.head, ...k.q.list.all(req.user.id).map((r) => k.csv.row(k.out(r)))]);
+      const head = req.query.lang === 'id' ? k.csv.head.map((x) => CSV_HEAD_ID[x] || x) : k.csv.head;
+      sendCsv(res, k.csv.file, [head, ...k.q.list.all(req.user.id).map((r) => k.csv.row(k.out(r)))]);
     });
   }
 

@@ -234,3 +234,6 @@ label { margin-bottom: 6px; }
 .spinner { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--ds-line-2); border-top-color: var(--focus); animation: ds-spin 0.8s linear infinite; }
 @keyframes ds-spin { to { transform: rotate(360deg); } }
 .noscript { padding: 16px; }
+
+/* Language toggle ("EN" / "ID"): an .iconbtn placed right after the theme toggle, wired by i18n.js via [data-lang-toggle]. */
+.iconbtn.lang-btn { font-family: var(--ds-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase; }

@@ -17,30 +17,46 @@
   var K = {
     account: {
       list: 'accounts', api: 'api/accounts', vkey: 'balance', route: 'accounts', icon: 'bank', cls: 'k-a',
-      title: 'Bank balances', short: 'Banks', one: 'Account', add: 'Add account', typesKey: 'accountTypes', typeField: 'type',
-      group: function (x) { return x.bank || 'Other'; },
-      sorts: [['group', 'Group by bank'], ['val', 'Highest balance'], ['old', 'Least recently updated']],
-      empty: ['No bank balances yet', 'Add each bank account or e-wallet with its current balance. You record the balance, not transactions.', 'Add your first account'],
-      cardEmpty: 'Record each bank account or e-wallet with its current balance.'
+      typesKey: 'accountTypes', typeField: 'type',
+      group: function (x) { return x.bank || tv('Other'); },
+      sorts: ['group', 'val', 'old']
     },
     asset: {
       list: 'assets', api: 'api/assets', vkey: 'value', route: 'assets', icon: 'gem', cls: 'k-s',
-      title: 'Personal assets', short: 'Assets', one: 'Asset', add: 'Add asset', typesKey: 'assetCategories', typeField: 'category',
-      group: function (x) { return x.category || 'Other'; },
-      sorts: [['group', 'Group by category'], ['val', 'Highest value'], ['acq_old', 'Oldest acquired'], ['acq_new', 'Newest acquired']],
-      empty: ['No assets yet', 'Add property, vehicles, investments, gold or anything else you own, with its acquired date and estimated value.', 'Add your first asset'],
-      cardEmpty: 'Record property, vehicles, investments, gold and other valuables.'
+      typesKey: 'assetCategories', typeField: 'category',
+      group: function (x) { return tv(x.category || 'Other'); },
+      sorts: ['group', 'val', 'acq_old', 'acq_new']
     },
     debt: {
       list: 'liabilities', api: 'api/liabilities', vkey: 'balance', route: 'debts', icon: 'card', cls: 'k-d',
-      title: 'Debts', short: 'Debts', one: 'Debt', add: 'Add debt', typesKey: 'liabilityTypes', typeField: 'type',
-      group: function (x) { return x.type || 'Other'; },
-      sorts: [['group', 'Group by type'], ['val', 'Largest balance'], ['rate', 'Highest interest'], ['old', 'Least recently updated']],
-      empty: ['No debts recorded', 'Add mortgages, loans, credit cards and pay-later balances so your net worth reflects what you owe.', 'Add your first debt'],
-      cardEmpty: 'Record loans, credit cards and mortgages so your net worth is accurate.'
+      typesKey: 'liabilityTypes', typeField: 'type',
+      group: function (x) { return tv(x.type || 'Other'); },
+      sorts: ['group', 'val', 'rate', 'old']
     }
   };
   var KIND_ORDER = ['account', 'asset', 'debt'];
+  // Kind strings live in strings.js as kind.<kind>.<name>; K[kind].title etc. read the current language.
+  KIND_ORDER.forEach(function (kind) {
+    ['title', 'one', 'add'].forEach(function (n) {
+      Object.defineProperty(K[kind], n, { get: function () { return t('kind.' + kind + '.' + n); } });
+    });
+  });
+
+  /* ---------- language (shared suite setting, see i18n.js) ---------- */
+  var t = I18N.t;
+  // Display name of a fixed type/category value from the server (stored in English).
+  function tv(v) { var k = 'val.' + v, s = t(k); return s === k ? v : s; }
+  // Like t(), but placeholders may be DOM nodes; returns a list for h()/add().
+  function rich(key, vars) {
+    var out = [], tokens = {}, plain = {};
+    for (var k in vars) { if (vars[k] && vars[k].nodeType) tokens[k] = vars[k]; else plain[k] = vars[k]; }
+    for (var j in tokens) plain[j] = '\u0000' + j + '\u0000';
+    t(key, plain).split('\u0000').forEach(function (part, i) { if (i % 2) out.push(tokens[part]); else if (part) out.push(part); });
+    return out;
+  }
+  function langBtn() {
+    return h('button', { class: 'iconbtn lang-btn', type: 'button', 'data-lang-toggle': true, title: t('lang.label'), 'aria-label': t('lang.label'), text: I18N.code });
+  }
 
   /* ---------- preferences (stored on this device only) ---------- */
   function pref(k, d) { try { var v = localStorage.getItem('bs.' + k); return v == null ? d : v; } catch (e) { return d; } }
@@ -52,7 +68,6 @@
   }
   applyTheme();
   var THEMES = ['system', 'light', 'dark'];
-  var THEME_NAMES = { system: 'System', light: 'Light', dark: 'Dark' };
   function setTheme(v) {
     P.theme = v; setPref('theme', v); applyTheme();
     document.querySelectorAll('.theme-btn').forEach(function (b) { b.replaceWith(themeBtn()); });
@@ -60,10 +75,11 @@
   }
   // Cycles System → Light → Dark, matching the companion app.
   function themeBtn() {
-    var t = THEMES.indexOf(P.theme) >= 0 ? P.theme : 'system', next = THEMES[(THEMES.indexOf(t) + 1) % THEMES.length];
-    return h('button', { class: 'iconbtn theme-btn', type: 'button', title: 'Theme: ' + THEME_NAMES[t], 'aria-label': 'Theme: ' + THEME_NAMES[t] + '. Switch to ' + next,
+    var cur = THEMES.indexOf(P.theme) >= 0 ? P.theme : 'system', next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
+    var name = I18N.t('theme.' + cur);
+    return h('button', { class: 'iconbtn theme-btn', type: 'button', title: I18N.t('theme.title', { name: name }), 'aria-label': I18N.t('theme.aria', { name: name, next: I18N.t('theme.next.' + next) }),
       onclick: function () { setTheme(next); var b = document.querySelector('.theme-btn'); if (b) b.focus(); } },
-      icon(t === 'system' ? 'monitor' : t === 'light' ? 'sun' : 'moon'));
+      icon(cur === 'system' ? 'monitor' : cur === 'light' ? 'sun' : 'moon'));
   }
 
   /* ---------- DOM helpers ---------- */
@@ -153,16 +169,16 @@
       headers: { 'Content-Type': 'application/json', 'X-Client-Date': today() },
       body: body === undefined ? undefined : JSON.stringify(body)
     }).then(function (res) {
-      return res.text().then(function (t) {
+      return res.text().then(function (txt) {
         var j = null;
-        try { j = JSON.parse(t); } catch (e) {}
+        try { j = JSON.parse(txt); } catch (e) {}
         if (res.ok) return j;
-        var err = new Error((j && j.error) || 'The request failed (' + res.status + ').');
+        var err = new Error(j && j.error ? I18N.srv(j.error) : t('err.request', { status: res.status }));
         err.status = res.status;
         throw err;
       });
     }, function () {
-      var err = new Error('Cannot reach the server. Check your connection and try again.');
+      var err = new Error(t('err.offline'));
       err.status = 0;
       throw err;
     });
@@ -188,7 +204,6 @@
   }
   function pct(n) { return new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(n); }
   function fmtRate(r) { return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(r) + '%'; }
-  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function toBase(n, cur) {
     if (cur === S.base) return n;
     var r = Number(S.rates[cur]);
@@ -211,12 +226,12 @@
   function ago(iso) {
     if (!iso) return { text: '', stale: false };
     var d = Math.round((Date.parse(today()) - Date.parse(iso)) / 86400000);
-    if (d <= 0) return { text: 'Updated today', stale: false };
-    if (d === 1) return { text: 'Updated yesterday', stale: false };
-    return { text: 'Updated ' + d + ' days ago', stale: d > STALE_DAYS };
+    if (d <= 0) return { text: t('ago.today'), stale: false };
+    if (d === 1) return { text: t('ago.yesterday'), stale: false };
+    return { text: t('ago.days', { count: d }), stale: d > STALE_DAYS };
   }
   function fmtDate(iso) {
-    return new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return new Date(iso + 'T00:00:00').toLocaleDateString(I18N.locale, { day: 'numeric', month: 'short', year: 'numeric' });
   }
   function held(iso) {
     var a = new Date(iso + 'T00:00:00'), b = new Date(today() + 'T00:00:00');
@@ -225,16 +240,17 @@
     if (b.getDate() < a.getDate()) m -= 1;
     if (m < 1) {
       var d = Math.round((b - a) / 86400000);
-      return d + (d === 1 ? ' day' : ' days');
+      return t('held.days', { count: d });
     }
     var y = Math.floor(m / 12), mo = m % 12, out = [];
-    if (y) out.push(y + ' yr');
-    if (mo) out.push(mo + ' mo');
+    if (y) out.push(t('held.years', { count: y }));
+    if (mo) out.push(t('held.months', { count: mo }));
     return out.join(' ');
   }
   function greeting() {
     var hr = new Date().getHours();
-    return hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    // Indonesian splits the afternoon into siang (until 15:00) and sore.
+    return t(hr < 5 ? 'greet.evening' : hr < 12 ? 'greet.morning' : hr < 15 ? 'greet.afternoon' : hr < 18 ? 'greet.late' : 'greet.evening');
   }
 
   /* ---------- boot & auth ---------- */
@@ -242,7 +258,7 @@
   // Same markup in every suite app: labelled pill on wide screens, icon-only button on phones (see shared.css).
   var HUB = null;
   function hubLink() {
-    return HUB ? h('a', { class: 'iconbtn hublink', href: HUB, title: 'Dashboard', 'aria-label': 'Dashboard' }, icon('grid'), h('span', { class: 'hublink-l', text: 'Dashboard' })) : null;
+    return HUB ? h('a', { class: 'iconbtn hublink', href: HUB, title: t('hub'), 'aria-label': t('hub') }, icon('grid'), h('span', { class: 'hublink-l', text: t('hub') })) : null;
   }
   function loadState() { return api('GET', 'api/state').then(function (st) { S = st; }); }
   function boot() {
@@ -261,25 +277,26 @@
     var card = h('div', { class: 'auth' });
     root.append(h('div', { class: 'auth-wrap' },
       h('div', { class: 'auth-art', 'aria-hidden': 'true' },
-        h('div', { class: 'art-card a1' }), h('div', { class: 'art-card a2' }),
-        h('div', { class: 'art-copy' }, h('p', { class: 'eyebrow', text: 'Private · Self-hosted' }),
-          h('p', { class: 'art-title' }, h('span', { text: 'Everything you own and owe,' }), h('span', { text: 'on one quiet page.' })))),
+        h('div', { class: 'art-card a1' }), h('div', { class: 'art-card a2', 'data-label': t('ov.netWorth') }),
+        h('div', { class: 'art-copy' }, h('p', { class: 'eyebrow', text: t('auth.eyebrow') }),
+          h('p', { class: 'art-title' }, h('span', { text: t('auth.tag1') }), h('span', { text: t('auth.tag2') })))),
       h('main', { class: 'auth-pane' },
         h('div', { class: 'auth-top' },
           h('div', { class: 'brand' }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
-          h('div', { class: 'auth-tools' }, hubLink(), themeBtn())),
+          h('div', { class: 'auth-tools' }, hubLink(), themeBtn(), langBtn())),
         card,
-        h('p', { class: 'auth-foot' }, icon('lock'), 'Your data stays on your own server.'))));
+        h('p', { class: 'auth-foot' }, icon('lock'), t('auth.foot')))));
     return card;
   }
   function showFatal(e) {
+    redraw = function () { showFatal(e); };
     var card = authShell();
-    card.append(h('div', { class: 'auth-head' }, h('h1', { text: 'Something went wrong' }), h('p', { class: 'warnline', text: e.message })),
-      h('button', { class: 'btn primary block', type: 'button', onclick: boot, text: 'Try again' }));
+    card.append(h('div', { class: 'auth-head' }, h('h1', { text: t('fatal.title') }), h('p', { class: 'warnline', text: e.message })),
+      h('button', { class: 'btn primary block', type: 'button', onclick: boot, text: t('fatal.retry') }));
   }
   function sessionExpired() {
     S = null;
-    showAuth('Your session ended. Sign in again to continue.');
+    showAuth(t('session.ended'));
   }
 
   // Numeric keypad on phones; digits only are accepted for new PINs (sign-in also takes a legacy password).
@@ -290,50 +307,52 @@
 
   // Shown once for accounts created before PIN sign-in: choose a PIN, then continue.
   function showSetPin(oldCred) {
+    redraw = function () { showSetPin(oldCred); };
     var err = h('p', { class: 'warnline', 'aria-live': 'polite' });
     var cur = oldCred === null ? h('input', { type: 'password', id: 'sp-cur', autocomplete: 'current-password', required: true }) : null;
     var n1 = pinInput('sp-new', 'new-password', 6, true), n2 = pinInput('sp-new2', 'new-password', 6, true);
-    var btn = h('button', { class: 'btn primary block', type: 'submit' }, 'Save PIN', icon('arrow'));
+    var btn = h('button', { class: 'btn primary block', type: 'submit' }, t('pin.save'), icon('arrow'));
     var form = h('form', { class: 'stack', novalidate: true },
-      cur ? field('Old password', 'sp-cur', cur) : null,
-      field('New PIN', 'sp-new', n1),
-      field('Confirm PIN', 'sp-new2', n2),
+      cur ? field(t('pin.oldPassword'), 'sp-cur', cur) : null,
+      field(t('pin.new'), 'sp-new', n1),
+      field(t('pin.confirm'), 'sp-new2', n2),
       err, btn);
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       err.textContent = '';
-      if (!isPin(n1.value)) { err.textContent = 'Use a PIN of exactly 6 digits.'; n1.focus(); return; }
-      if (n1.value !== n2.value) { err.textContent = 'The two PINs do not match.'; n2.focus(); return; }
+      if (!isPin(n1.value)) { err.textContent = t('pin.invalid'); n1.focus(); return; }
+      if (n1.value !== n2.value) { err.textContent = t('pin.mismatch'); n2.focus(); return; }
       btn.disabled = true;
       api('POST', 'api/auth/pin', { current: cur ? cur.value : oldCred, next: n1.value })
         .then(function () { return loadState(); }).then(showApp)
         .catch(function (e) { err.textContent = e.message; btn.disabled = false; });
     });
     var card = authShell();
-    card.append(h('div', { class: 'auth-head' }, h('h1', { text: 'Choose your PIN' }),
-      h('p', { class: 'hint', text: 'Sign-in now uses a 6-digit PIN instead of a password. Set one to continue.' })), form);
+    card.append(h('div', { class: 'auth-head' }, h('h1', { text: t('pin.choose.title') }),
+      h('p', { class: 'hint', text: t('pin.choose.hint') })), form);
     (cur || n1).focus();
   }
 
   function showAuth(note) {
+    redraw = function () { showAuth(note); };
     api('GET', 'api/auth/status').then(function (st) {
       var isReg = !st.hasUsers;
       var err = h('p', { class: 'warnline', 'aria-live': 'polite' });
       var pw = pinInput('auth-pw', isReg ? 'new-password' : 'current-password', isReg ? 6 : 200, true);
       var pw2 = isReg ? pinInput('auth-pw2', 'new-password', 6, true) : null;
-      var btn = h('button', { class: 'btn primary block', type: 'submit' }, isReg ? 'Save PIN' : 'Unlock', icon('arrow'));
+      var btn = h('button', { class: 'btn primary block', type: 'submit' }, t(isReg ? 'pin.save' : 'auth.unlock'), icon('arrow'));
       var form = h('form', { class: 'stack', novalidate: true },
-        field(isReg ? 'New PIN' : 'PIN', 'auth-pw', pw),
-        isReg ? field('Confirm PIN', 'auth-pw2', pw2) : null,
+        field(t(isReg ? 'pin.new' : 'pin.label'), 'auth-pw', pw),
+        isReg ? field(t('pin.confirm'), 'auth-pw2', pw2) : null,
         err, btn);
       // Sign in as soon as six digits are typed.
       if (!isReg) pw.addEventListener('input', function () { if (isPin(pw.value) && !btn.disabled) form.requestSubmit(); });
       form.addEventListener('submit', function (ev) {
         ev.preventDefault();
         err.textContent = '';
-        if (isReg && !isPin(pw.value)) { err.textContent = 'Use a PIN of exactly 6 digits.'; pw.focus(); return; }
-        if (isReg && pw.value !== pw2.value) { err.textContent = 'The two PINs do not match.'; pw2.focus(); return; }
-        if (!pw.value) { err.textContent = 'Enter your PIN.'; pw.focus(); return; }
+        if (isReg && !isPin(pw.value)) { err.textContent = t('pin.invalid'); pw.focus(); return; }
+        if (isReg && pw.value !== pw2.value) { err.textContent = t('pin.mismatch'); pw2.focus(); return; }
+        if (!pw.value) { err.textContent = t('pin.enter'); pw.focus(); return; }
         btn.disabled = true;
         api('POST', isReg ? 'api/auth/register' : 'api/auth/login', { pin: pw.value })
           .then(function (r) {
@@ -345,8 +364,8 @@
       var card = authShell();
       add(card, [
         h('div', { class: 'auth-head' },
-          h('h1', { text: isReg ? 'Create your PIN' : 'Welcome back' }),
-          h('p', { class: 'hint', text: isReg ? 'Choose a 6-digit PIN to protect your data.' : 'Enter your 6-digit PIN to unlock.' })),
+          h('h1', { text: t(isReg ? 'auth.create.title' : 'auth.welcome') }),
+          h('p', { class: 'hint', text: t(isReg ? 'auth.create.hint' : 'auth.welcome.hint') })),
         note ? h('p', { class: 'notice' }, icon('lock'), h('span', { text: note })) : null,
         form]);
       pw.focus();
@@ -366,39 +385,43 @@
   });
   function checkIdle() {
     if (!S || !P.lock || !$('nav')) return;
-    if (Date.now() - lastActive > P.lock * 60000) signOut('Locked after ' + plural(P.lock, 'minute', 'minutes') + ' without activity.');
+    if (Date.now() - lastActive > P.lock * 60000) signOut(t('lock.idle', { count: P.lock }));
   }
   setInterval(checkIdle, 15000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkIdle(); });
 
   /* ---------- app shell ---------- */
   var ROUTES = [
-    { id: 'overview', label: 'Overview', icon: 'home' },
-    { id: 'accounts', label: 'Banks', long: 'Bank balances', icon: 'bank', kind: 'account' },
-    { id: 'assets', label: 'Assets', long: 'Personal assets', icon: 'gem', kind: 'asset' },
-    { id: 'debts', label: 'Debts', icon: 'card', kind: 'debt' },
-    { id: 'settings', label: 'Settings', icon: 'sliders' }
+    { id: 'overview', icon: 'home' },
+    { id: 'accounts', long: true, icon: 'bank', kind: 'account' },
+    { id: 'assets', long: true, icon: 'gem', kind: 'asset' },
+    { id: 'debts', icon: 'card', kind: 'debt' },
+    { id: 'settings', icon: 'sliders' }
   ];
+  function navLabel(r, long) { return t('nav.' + r.id + (long && r.long ? '.long' : '')); }
 
   function showApp() {
+    redraw = showApp;
+    closeEditor(true);
     root.textContent = '';
     var privacyBtn = function () {
-      return h('button', { class: 'iconbtn privacy-btn', type: 'button', onclick: togglePrivacy, 'aria-pressed': P.hide ? 'true' : 'false', title: P.hide ? 'Show amounts' : 'Hide amounts', 'aria-label': 'Hide amounts' }, icon(P.hide ? 'eyeoff' : 'eye'));
+      return h('button', { class: 'iconbtn privacy-btn', type: 'button', onclick: togglePrivacy, 'aria-pressed': P.hide ? 'true' : 'false', title: t(P.hide ? 'privacy.show' : 'privacy.hide'), 'aria-label': t('privacy.hide') }, icon(P.hide ? 'eyeoff' : 'eye'));
     };
     root.append(h('div', { class: 'shell' + (P.hide ? ' is-private' : '') },
       h('aside', { class: 'side' },
-        h('a', { class: 'brand', href: '#overview', 'aria-label': 'Balance Sheet, overview' }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
-        h('nav', { class: 'navlist', id: 'nav', 'aria-label': 'Pages' }),
+        h('a', { class: 'brand', href: '#overview', 'aria-label': t('brand.aria') }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
+        h('nav', { class: 'navlist', id: 'nav', 'aria-label': t('nav.aria') }),
         h('div', { class: 'tools' },
           hubLink(),
           themeBtn(),
+          langBtn(),
           privacyBtn(),
-          h('button', { class: 'iconbtn', type: 'button', onclick: function () { signOut(''); }, title: 'Lock', 'aria-label': 'Lock and sign out' }, icon('lock')))),
+          h('button', { class: 'iconbtn', type: 'button', onclick: function () { signOut(''); }, title: t('lock.title'), 'aria-label': t('lock.aria') }, icon('lock')))),
       h('main', { class: 'content' },
         h('div', { class: 'banner', id: 'banner', role: 'alert', hidden: true }),
         h('div', { class: 'view', id: 'v-overview' },
-          h('header', { class: 'pagehead' }, h('div', {}, h('p', { class: 'sub', id: 'greet' }), h('h1', { text: 'Overview' }))),
-          h('section', { class: 'hero', id: 'summary', 'aria-label': 'Net worth' }),
+          h('header', { class: 'pagehead' }, h('div', {}, h('p', { class: 'sub', id: 'greet' }), h('h1', { text: t('nav.overview') }))),
+          h('section', { class: 'hero', id: 'summary', 'aria-label': t('ov.netWorth') }),
           h('p', { class: 'notice-bar', id: 'ov-note', role: 'status', hidden: true }),
           h('div', { class: 'cards', id: 'cards' }),
           h('div', { class: 'insights', id: 'insights' })),
@@ -406,12 +429,12 @@
         h('div', { class: 'view', id: 'v-assets', hidden: true }, h('header', { class: 'pagehead', id: 'h-asset' }), h('section', { class: 'panel', id: 'p-asset' })),
         h('div', { class: 'view', id: 'v-debts', hidden: true }, h('header', { class: 'pagehead', id: 'h-debt' }), h('section', { class: 'panel', id: 'p-debt' })),
         h('div', { class: 'view settings-view', id: 'v-settings', hidden: true },
-          h('header', { class: 'pagehead' }, h('div', {}, h('p', { class: 'sub', text: 'Appearance, currency, backup and security' }), h('h1', { text: 'Settings' }))),
+          h('header', { class: 'pagehead' }, h('div', {}, h('p', { class: 'sub', text: t('settings.sub') }), h('h1', { text: t('nav.settings') }))),
           h('section', { class: 'section', id: 'appearance' }),
           h('section', { class: 'section', id: 'settings' }),
           h('section', { class: 'section', id: 'export' }),
           h('section', { class: 'section', id: 'security' }))),
-      h('nav', { class: 'bottom', id: 'nav-b', 'aria-label': 'Pages' }),
+      h('nav', { class: 'bottom', id: 'nav-b', 'aria-label': t('nav.aria') }),
       h('div', { id: 'layer' })));
     lastActive = Date.now();
     renderSecurity();
@@ -423,7 +446,7 @@
     setPref('hide', P.hide ? '1' : '0');
     document.querySelectorAll('.privacy-btn').forEach(function (b) {
       b.setAttribute('aria-pressed', P.hide ? 'true' : 'false');
-      b.title = P.hide ? 'Show amounts' : 'Hide amounts';
+      b.title = t(P.hide ? 'privacy.show' : 'privacy.hide');
       b.textContent = '';
       b.append(icon(P.hide ? 'eyeoff' : 'eye'));
     });
@@ -462,8 +485,8 @@
     var r = route();
     ROUTES.forEach(function (n) { var v = $('v-' + n.id); if (v) v.hidden = n.id !== r; });
     var c = $('chart'); if (c && r === 'overview') drawChart(c);
-    var t = ROUTES.filter(function (x) { return x.id === r; })[0];
-    document.title = (t && r !== 'overview' ? (t.long || t.label) + ' · ' : '') + 'Balance Sheet';
+    var cur = ROUTES.filter(function (x) { return x.id === r; })[0];
+    document.title = (cur && r !== 'overview' ? navLabel(cur, true) + ' · ' : '') + t('app.name');
   }
   window.addEventListener('hashchange', function () {
     if (!S || !$('nav')) return;
@@ -501,52 +524,52 @@
     [['nav', true], ['nav-b', false]].forEach(function (n) {
       var el = $(n[0]);
       el.textContent = '';
-      ROUTES.forEach(function (t) {
-        var count = t.kind ? S[K[t.kind].list].length : 0;
-        el.append(h('a', { href: '#' + t.id, 'aria-current': r === t.id ? 'page' : null },
-          icon(t.icon), h('span', { class: 'lbl', text: n[1] ? (t.long || t.label) : t.label }),
+      ROUTES.forEach(function (x) {
+        var count = x.kind ? S[K[x.kind].list].length : 0;
+        el.append(h('a', { href: '#' + x.id, 'aria-current': r === x.id ? 'page' : null },
+          icon(x.icon), h('span', { class: 'lbl', text: navLabel(x, n[1]) }),
           n[1] && count ? h('span', { class: 'n', text: String(count) }) : null));
       });
     });
   }
 
   /* ---------- overview ---------- */
-  var RANGES = [['1m', '1M', 31], ['3m', '3M', 92], ['1y', '1Y', 366], ['all', 'All', 0]];
+  var RANGES = [['1m', 31], ['3m', 92], ['1y', 366], ['all', 0]];
   function rangedHistory() {
-    var days = RANGES.filter(function (x) { return x[0] === range; })[0][2];
+    var days = RANGES.filter(function (x) { return x[0] === range; })[0][1];
     if (!days) return S.history;
     var from = new Date(Date.parse(today() + 'T00:00:00') - days * 86400000).toLocaleDateString('en-CA');
     return S.history.filter(function (x) { return x.d >= from; });
   }
 
   function renderSummary() {
-    var el = $('summary'), t = totals();
+    var el = $('summary'), tt = totals();
     el.textContent = '';
-    $('greet').textContent = greeting() + ' · ' + new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    $('greet').textContent = greeting() + ' · ' + new Date().toLocaleDateString(I18N.locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     var H = rangedHistory(), delta;
     if (H.length >= 2) {
-      var first = histNet(H[0]), d = t.net - first;
+      var first = histNet(H[0]), d = tt.net - first;
       delta = h('p', { class: 'delta ' + (d >= 0 ? 'up' : 'dn') }, icon(d >= 0 ? 'up' : 'down'),
         h('span', { class: 'num', text: P.hide ? MASK : (d >= 0 ? '+' : '') + fmt(d, S.base) }),
         first && !P.hide ? h('span', { class: 'pc', text: '(' + (d >= 0 ? '+' : '') + pct(d / Math.abs(first)) + ')' }) : null,
-        h('span', { class: 'since', text: 'since ' + fmtDate(H[0].d) }));
+        h('span', { class: 'since', text: t('ov.since', { date: fmtDate(H[0].d) }) }));
     } else {
-      delta = h('p', { class: 'delta flat' }, h('span', { class: 'since', text: S.history.length >= 2 ? 'Not enough history in this range yet' : 'Change appears once you have saved on two different days' }));
+      delta = h('p', { class: 'delta flat' }, h('span', { class: 'since', text: t(S.history.length >= 2 ? 'ov.notEnoughRange' : 'ov.needTwoDays') }));
     }
-    var seg = h('div', { class: 'range', role: 'group', 'aria-label': 'Trend range' }, RANGES.map(function (x) {
-      return h('button', { type: 'button', 'aria-pressed': range === x[0] ? 'true' : 'false', onclick: function () { range = x[0]; renderSummary(); drawChart($('chart')); var b = document.querySelector('.range [aria-pressed="true"]'); if (b) b.focus(); }, text: x[1] });
+    var seg = h('div', { class: 'range', role: 'group', 'aria-label': t('ov.range') }, RANGES.map(function (x) {
+      return h('button', { type: 'button', 'aria-pressed': range === x[0] ? 'true' : 'false', onclick: function () { range = x[0]; renderSummary(); drawChart($('chart')); var b = document.querySelector('.range [aria-pressed="true"]'); if (b) b.focus(); }, text: t('range.' + x[0]) });
     }));
     el.append(
       h('div', { class: 'hero-top' },
         h('div', { class: 'hero-main' },
-          h('p', { class: 'eyebrow', text: 'Net worth · ' + S.base }),
-          h('p', { class: 'net num', text: fmt(t.net, S.base) }),
+          h('p', { class: 'eyebrow', text: t('ov.netWorthBase', { base: S.base }) }),
+          h('p', { class: 'net num', text: fmt(tt.net, S.base) }),
           delta),
         S.history.length >= 2 ? seg : null),
       h('div', { class: 'chart', id: 'chart' }));
 
     // What you own vs what you owe.
-    var scale = Math.max(t.own, t.l, 0);
+    var scale = Math.max(tt.own, tt.l, 0);
     function bar(parts) {
       var b = h('div', { class: 'bar' });
       parts.forEach(function (p) { var sp = h('span', { class: p[0] }); sp.style.width = (scale > 0 ? Math.max(0, p[1]) / scale * 100 : 0) + '%'; b.append(sp); });
@@ -555,48 +578,47 @@
     function stat(cls, label, v, sub) {
       return h('div', { class: 'stat' }, h('span', { class: 'k' }, h('i', { class: cls }), label), h('span', { class: 'v num', text: fmt(v, S.base) }), sub ? h('span', { class: 's', text: sub }) : null);
     }
-    var ownSafe = Math.max(0, t.a) + Math.max(0, t.s);
+    var ownSafe = Math.max(0, tt.a) + Math.max(0, tt.s);
     el.append(h('div', { class: 'sheet-split' },
       h('div', { class: 'side-col' },
-        h('div', { class: 'col-head' }, h('span', { text: 'You own' }), h('span', { class: 'num', text: fmt(t.own, S.base) })),
-        bar([['a', t.a], ['s', t.s]]),
+        h('div', { class: 'col-head' }, h('span', { text: t('ov.own') }), h('span', { class: 'num', text: fmt(tt.own, S.base) })),
+        bar([['a', tt.a], ['s', tt.s]]),
         h('div', { class: 'stats' },
-          stat('a', 'Cash & bank', t.a, ownSafe > 0 ? pct(Math.max(0, t.a) / ownSafe) : null),
-          stat('s', 'Assets', t.s, ownSafe > 0 ? pct(Math.max(0, t.s) / ownSafe) : null))),
+          stat('a', t('ov.cash'), tt.a, ownSafe > 0 ? pct(Math.max(0, tt.a) / ownSafe) : null),
+          stat('s', t('ov.assets'), tt.s, ownSafe > 0 ? pct(Math.max(0, tt.s) / ownSafe) : null))),
       h('div', { class: 'side-col' },
-        h('div', { class: 'col-head' }, h('span', { text: 'You owe' }), h('span', { class: 'num', text: fmt(t.l, S.base) })),
-        bar([['l', t.l]]),
+        h('div', { class: 'col-head' }, h('span', { text: t('ov.owe') }), h('span', { class: 'num', text: fmt(tt.l, S.base) })),
+        bar([['l', tt.l]]),
         h('div', { class: 'stats' },
-          stat('l', 'Debts', t.l, t.own > 0 && t.l > 0 ? pct(t.l / t.own) + ' of what you own' : t.l > 0 ? null : 'Debt free')))));
+          stat('l', t('ov.debts'), tt.l, tt.own > 0 && tt.l > 0 ? t('ov.ofOwn', { pct: pct(tt.l / tt.own) }) : tt.l > 0 ? null : t('ov.debtFree'))))));
 
     var note = $('ov-note');
     note.textContent = '';
-    note.hidden = !t.miss.length;
-    if (t.miss.length) {
+    note.hidden = !tt.miss.length;
+    if (tt.miss.length) {
       note.append(icon('alert'),
-        h('span', {}, 'No exchange rate for ' + t.miss.join(', ') + '. Those records are left out of the totals. ',
-          h('a', { href: '#settings', text: 'Set rates' })));
+        h('span', {}, rich('ov.noRate', { codes: tt.miss.join(', '), link: h('a', { href: '#settings', text: t('ov.setRates') }) })));
     }
   }
 
   function renderCards() {
     var el = $('cards');
     el.textContent = '';
-    var t = totals();
+    var tt = totals();
     el.append(
-      overviewCard('account', t.a, function () {
+      overviewCard('account', tt.a, function () {
         var banks = {}, stale = 0;
         S.accounts.forEach(function (x) { banks[x.bank] = 1; if (ago(x.updated).stale) stale++; });
-        return [S.accounts.length ? plural(S.accounts.length, 'account', 'accounts') + ' at ' + plural(Object.keys(banks).length, 'bank', 'banks') : 'No accounts yet',
-          stale ? plural(stale, 'balance', 'balances') + ' older than ' + STALE_DAYS + ' days' : null];
+        return [S.accounts.length ? t('card.accountsAtBanks', { accounts: t('card.accounts', { count: S.accounts.length }), banks: t('card.banks', { count: Object.keys(banks).length }) }) : t('card.noAccounts'),
+          stale ? t('card.stale', { count: stale, days: STALE_DAYS }) : null];
       }),
-      overviewCard('asset', t.s, function () {
+      overviewCard('asset', tt.s, function () {
         var noAcq = S.assets.filter(function (x) { return !x.acquired; }).length;
-        return [S.assets.length ? plural(S.assets.length, 'asset', 'assets') : 'No assets yet', noAcq ? plural(noAcq, 'asset has', 'assets have') + ' no acquired date' : null];
+        return [S.assets.length ? t('card.assets', { count: S.assets.length }) : t('card.noAssets'), noAcq ? t('card.noAcq', { count: noAcq }) : null];
       }),
-      overviewCard('debt', t.l, function () {
+      overviewCard('debt', tt.l, function () {
         var hi = S.liabilities.filter(function (x) { return x.interest != null && x.interest >= HIGH_RATE; }).length;
-        return [S.liabilities.length ? plural(S.liabilities.length, 'debt', 'debts') : 'Nothing owed', hi ? plural(hi, 'debt', 'debts') + ' at ' + HIGH_RATE + '%+ interest' : null];
+        return [S.liabilities.length ? t('card.debts', { count: S.liabilities.length }) : t('card.nothingOwed'), hi ? t('card.hiRate', { count: hi, rate: HIGH_RATE }) : null];
       }));
   }
   function overviewCard(kind, total, info) {
@@ -615,28 +637,28 @@
               h('span', { class: 'mini-t', text: kind === 'account' ? (x.name ? x.bank + ' · ' + x.name : x.bank) : x.name }),
               h('span', { class: 'num', text: b == null ? fmt(v, x.currency) : fmtShort(b, S.base) }));
           }))
-        : h('p', { class: 'empty-note', text: k.cardEmpty }),
+        : h('p', { class: 'empty-note', text: t('kind.' + kind + '.cardEmpty') }),
       h('div', { class: 'card-foot' },
         h('button', { class: 'btn ghost sm', type: 'button', onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), k.add),
-        list.length ? h('a', { class: 'textlink', href: '#' + k.route }, 'View all', icon('arrow')) : null));
+        list.length ? h('a', { class: 'textlink', href: '#' + k.route }, t('card.viewAll'), icon('arrow')) : null));
   }
 
   function renderInsights() {
     var el = $('insights');
     el.textContent = '';
-    var t = totals();
+    var tt = totals();
 
     // Allocation of what you own: cash plus each asset category.
     var groups = [];
-    if (t.a > 0) groups.push({ g: 'Cash & bank', v: t.a, c: 'a' });
+    if (tt.a > 0) groups.push({ g: t('ov.cash'), v: tt.a, c: 'a' });
     var cat = {};
     S.assets.forEach(function (x) { var b = toBase(Number(x.value) || 0, x.currency); if (b != null && b > 0) cat[x.category] = (cat[x.category] || 0) + b; });
-    Object.keys(cat).forEach(function (c) { groups.push({ g: c, v: cat[c], c: 's' }); });
+    Object.keys(cat).forEach(function (c) { groups.push({ g: tv(c), v: cat[c], c: 's' }); });
     groups.sort(function (p, q) { return q.v - p.v; });
     var gt = groups.reduce(function (s, x) { return s + x.v; }, 0);
     var alloc = h('article', { class: 'card insight' },
       h('div', { class: 'card-head' }, h('span', { class: 'chip-ic neutral' }, icon('pie')),
-        h('div', {}, h('h2', { text: 'Where your money is' }), h('p', { class: 'hint', text: 'Share of everything you own' }))),
+        h('div', {}, h('h2', { text: t('ins.alloc.title') }), h('p', { class: 'hint', text: t('ins.alloc.hint') }))),
       groups.length
         ? h('ul', { class: 'alloc-list' }, groups.slice(0, 7).map(function (x) {
             var fill = h('span', { class: 'fill ' + x.c });
@@ -645,28 +667,28 @@
               h('div', { class: 'al-row' }, h('span', { class: 'al-t', text: x.g }), h('span', { class: 'al-v num' }, h('span', { text: fmtShort(x.v, S.base) }), h('b', { text: pct(x.v / gt) }))),
               h('span', { class: 'track' }, fill));
           }))
-        : h('p', { class: 'empty-note', text: 'Add balances and assets to see how your wealth is spread.' }));
+        : h('p', { class: 'empty-note', text: t('ins.alloc.empty') }));
 
     // Things worth a look.
     var items = [];
     var stale = S.accounts.concat(S.liabilities).filter(function (x) { return ago(x.updated).stale; }).length;
-    if (t.miss.length) items.push(['globe', 'Set exchange rates for ' + t.miss.join(', '), 'Those records are not in your totals yet.', '#settings']);
-    if (stale) items.push(['alert', plural(stale, 'balance', 'balances') + ' not updated in ' + STALE_DAYS + '+ days', 'Refresh them so your net worth stays accurate.', '#accounts']);
+    if (tt.miss.length) items.push(['globe', t('ins.rates.t', { codes: tt.miss.join(', ') }), t('ins.rates.s'), '#settings']);
+    if (stale) items.push(['alert', t('ins.stale.t', { count: stale, days: STALE_DAYS }), t('ins.stale.s'), '#accounts']);
     var hi = S.liabilities.filter(function (x) { return x.interest != null && x.interest >= HIGH_RATE; });
-    if (hi.length) items.push(['card', plural(hi.length, 'debt', 'debts') + ' at ' + HIGH_RATE + '% interest or more', 'Paying these down first usually saves the most.', '#debts']);
+    if (hi.length) items.push(['card', t('ins.hi.t', { count: hi.length, rate: HIGH_RATE }), t('ins.hi.s'), '#debts']);
     var noAcq = S.assets.filter(function (x) { return !x.acquired; }).length;
-    if (noAcq) items.push(['gem', plural(noAcq, 'asset', 'assets') + ' without an acquired date', 'Adding it shows how long you have held them.', '#assets']);
-    if (t.a > 0 && t.l > 0 && t.a < t.l * 0.1) items.push(['bank', 'Cash covers less than 10% of your debts', 'Consider keeping an emergency buffer.', '#accounts']);
+    if (noAcq) items.push(['gem', t('ins.acq.t', { count: noAcq }), t('ins.acq.s'), '#assets']);
+    if (tt.a > 0 && tt.l > 0 && tt.a < tt.l * 0.1) items.push(['bank', t('ins.cash.t'), t('ins.cash.s'), '#accounts']);
 
     var att = h('article', { class: 'card insight' },
       h('div', { class: 'card-head' }, h('span', { class: 'chip-ic neutral' }, icon(items.length ? 'alert' : 'check')),
-        h('div', {}, h('h2', { text: 'Worth a look' }), h('p', { class: 'hint', text: items.length ? plural(items.length, 'suggestion', 'suggestions') : 'Everything looks up to date' }))),
+        h('div', {}, h('h2', { text: t('ins.look.title') }), h('p', { class: 'hint', text: items.length ? t('ins.look.count', { count: items.length }) : t('ins.look.none') }))),
       items.length
         ? h('ul', { class: 'todo' }, items.map(function (x) {
             return h('li', {}, h('a', { href: x[3] }, h('span', { class: 'td-ic' }, icon(x[0])),
               h('span', { class: 'td-b' }, h('span', { class: 'td-t', text: x[1] }), h('span', { class: 'td-s', text: x[2] })), icon('arrow', 'go')));
           }))
-        : h('p', { class: 'all-good' }, icon('check'), 'Your balances are fresh, rates are set and nothing needs attention.'));
+        : h('p', { class: 'all-good' }, icon('check'), t('ins.allGood')));
     el.append(alloc, att);
   }
 
@@ -675,7 +697,7 @@
     el.textContent = '';
     var H = rangedHistory();
     if (H.length < 2) {
-      el.append(h('div', { class: 'chart-empty' }, icon('up'), h('span', { text: S.history.length >= 2 ? 'Not enough saved days in this range. Try a longer range.' : 'Your net worth trend appears here once you have saved on two different days.' })));
+      el.append(h('div', { class: 'chart-empty' }, icon('up'), h('span', { text: t(S.history.length >= 2 ? 'chart.emptyRange' : 'chart.empty') })));
       return;
     }
     var W = Math.max(260, el.clientWidth || 600), Ht = W < 520 ? 120 : 160, pl = 0, pr = 6, pt = 14, pb = 24;
@@ -686,7 +708,7 @@
     var t0 = Date.parse(H[0].d), t1 = Date.parse(H[H.length - 1].d);
     function X(d) { return pl + (Date.parse(d) - t0) / (t1 - t0) * (W - pl - pr); }
     function Y(v) { return pt + (hi - v) / (hi - lo) * (Ht - pt - pb); }
-    var s = svg('svg', { width: W, height: Ht, viewBox: '0 0 ' + W + ' ' + Ht, role: 'img', 'aria-label': 'Net worth from ' + fmtDate(H[0].d) + ' to ' + fmtDate(H[H.length - 1].d) });
+    var s = svg('svg', { width: W, height: Ht, viewBox: '0 0 ' + W + ' ' + Ht, role: 'img', 'aria-label': t('chart.aria', { from: fmtDate(H[0].d), to: fmtDate(H[H.length - 1].d) }) });
     var defs = svg('defs', {}), grad = svg('linearGradient', { id: 'cg', x1: 0, y1: 0, x2: 0, y2: 1 });
     grad.append(svg('stop', { offset: '0%', class: 'g0' }), svg('stop', { offset: '100%', class: 'g1' }));
     defs.append(grad);
@@ -721,7 +743,7 @@
       tip.textContent = '';
       var hh = H[best];
       tip.append(h('span', { class: 'td', text: fmtDate(hh.d) }), h('span', { class: 'tv num', text: fmt(vals[best], S.base) }),
-        h('span', { class: 'tb' }, h('span', { text: 'Own ' + fmtShort(hh.a + hh.s, S.base) }), h('span', { text: 'Owe ' + fmtShort(hh.l || 0, S.base) })));
+        h('span', { class: 'tb' }, h('span', { text: t('chart.own', { v: fmtShort(hh.a + hh.s, S.base) }) }), h('span', { text: t('chart.owe', { v: fmtShort(hh.l || 0, S.base) }) })));
       tip.hidden = false;
       var left = p[0] / W * r.width;
       tip.style.left = Math.min(Math.max(left, 90), r.width - 90) + 'px';
@@ -762,23 +784,23 @@
     var k = K[kind], v = Number(x[k.vkey]) || 0, b = toBase(v, x.currency), a = ago(x.updated);
     var title, sub, midA = null, midB, stale = a.stale;
     if (kind === 'account') {
-      title = x.name || x.type;
-      sub = grouped ? (x.name ? x.type : '') : (x.name ? x.bank + ' · ' + x.type : x.bank);
+      title = x.name || tv(x.type);
+      sub = grouped ? (x.name ? tv(x.type) : '') : (x.name ? x.bank + ' · ' + tv(x.type) : x.bank);
       midB = a.text;
     } else if (kind === 'asset') {
       var hd = x.acquired ? held(x.acquired) : '';
-      title = x.name; sub = grouped ? '' : x.category; stale = false;
+      title = x.name; sub = grouped ? '' : tv(x.category); stale = false;
       midA = x.acquired ? fmtDate(x.acquired) : null;
-      midB = x.acquired ? (hd ? 'Held ' + hd : '') : 'Acquired date not set';
+      midB = x.acquired ? (hd ? t('row.held', { d: hd }) : '') : t('row.noAcq');
     } else {
       title = x.name;
-      sub = [x.lender, grouped ? '' : x.type].filter(Boolean).join(' · ');
-      midA = x.interest != null ? fmtRate(x.interest) + ' a year' : null;
+      sub = [x.lender, grouped ? '' : tv(x.type)].filter(Boolean).join(' · ');
+      midA = x.interest != null ? t('row.perYear', { rate: fmtRate(x.interest) }) : null;
       midB = a.text;
     }
     var narrow = [sub, midA, midB].filter(Boolean).join(' · ');
     var hot = kind === 'debt' && x.interest != null && x.interest >= HIGH_RATE;
-    return h('button', { class: 'row', type: 'button', 'aria-label': 'Edit ' + title + (kind === 'account' ? ' at ' + x.bank : ''), onclick: function (ev) { openEditor(kind, x, ev.currentTarget); } },
+    return h('button', { class: 'row', type: 'button', 'aria-label': kind === 'account' ? t('row.editAt', { title: title, bank: x.bank }) : t('row.edit', { title: title }), onclick: function (ev) { openEditor(kind, x, ev.currentTarget); } },
       h('span', { class: 'main' },
         h('span', { class: 't', text: title }),
         sub ? h('span', { class: 'm wide', text: sub }) : null,
@@ -788,7 +810,7 @@
         h('span', { class: 'm' + (stale ? ' stale' : '') }, stale ? icon('alert') : null, midB)),
       h('span', { class: 'amt' },
         h('span', { class: 'num' + (v < 0 ? ' neg' : '') + (kind === 'debt' ? ' owe' : ''), text: fmt(v, x.currency) }),
-        x.currency !== S.base ? h('span', { class: 'eq num', text: b == null ? 'No rate set' : '≈ ' + fmt(b, S.base) }) : null));
+        x.currency !== S.base ? h('span', { class: 'eq num', text: b == null ? t('row.noRate') : '≈ ' + fmt(b, S.base) }) : null));
   }
 
   function renderPanel(kind) {
@@ -799,36 +821,36 @@
     var head = $('h-' + kind);
     head.textContent = '';
     head.append(h('div', {},
-        h('p', { class: 'sub' }, phSub(kind, list) + ' · Total ', h('span', { class: 'num', text: fmt(total, S.base) })),
+        h('p', { class: 'sub' }, rich('panel.total', { summary: phSub(kind, list), amount: h('span', { class: 'num', text: fmt(total, S.base) }) })),
         h('h1', { text: k.title })),
       h('div', { class: 'head-actions' },
-        h('button', { class: 'btn primary', type: 'button', title: k.add + ' (N)', onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), k.add)));
+        h('button', { class: 'btn primary', type: 'button', title: t('shortcut', { label: k.add }), onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), k.add)));
     if (!list.length) {
       el.append(h('div', { class: 'empty' },
         h('span', { class: 'chip-ic lg ' + k.cls }, icon(k.icon)),
-        h('h3', { text: k.empty[0] }), h('p', { text: k.empty[1] }),
-        h('button', { class: 'btn primary', type: 'button', onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), k.empty[2])));
+        h('h3', { text: t('kind.' + kind + '.empty.title') }), h('p', { text: t('kind.' + kind + '.empty.text') }),
+        h('button', { class: 'btn primary', type: 'button', onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), t('kind.' + kind + '.empty.cta'))));
       return;
     }
-    var sel = h('select', { id: 'sort-' + kind, 'aria-label': 'Sort' }, k.sorts.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+    var sel = h('select', { id: 'sort-' + kind, 'aria-label': t('list.sort') }, k.sorts.map(function (o) { return h('option', { value: o, text: t('kind.' + kind + '.sort.' + o) }); }));
     sel.value = st.sort;
     sel.addEventListener('change', function () { st.sort = sel.value; renderBody(kind); });
-    var qIn = h('input', { type: 'search', id: 'q-' + kind, placeholder: 'Search ' + k.title.toLowerCase(), 'aria-label': 'Search ' + k.title.toLowerCase(), value: st.q, autocomplete: 'off', spellcheck: 'false' });
+    var qIn = h('input', { type: 'search', id: 'q-' + kind, placeholder: t('kind.' + kind + '.search'), 'aria-label': t('kind.' + kind + '.search'), value: st.q, autocomplete: 'off', spellcheck: 'false' });
     qIn.addEventListener('input', function () { st.q = qIn.value.trim(); renderBody(kind); });
     qIn.addEventListener('keydown', function (e) { if (e.key === 'Escape' && qIn.value) { e.stopPropagation(); qIn.value = ''; st.q = ''; renderBody(kind); } });
     el.append(h('div', { class: 'listbar' },
       h('label', { class: 'searchbox' }, icon('search'), qIn, h('kbd', { text: '/' })),
-      list.length > 1 ? h('label', { class: 'select' }, h('span', { class: 'sr', text: 'Sort' }), sel) : null));
+      list.length > 1 ? h('label', { class: 'select' }, h('span', { class: 'sr', text: t('list.sort') }), sel) : null));
     el.append(h('div', { class: 'ledger', id: 'body-' + kind }));
     renderBody(kind);
   }
   function phSub(kind, list) {
-    var s = plural(list.length, 'entry', 'entries');
-    if (kind === 'asset') { var na = list.filter(function (x) { return !x.acquired; }).length; if (na) s += ' · ' + na + ' without acquired date'; }
+    var s = t('panel.entries', { count: list.length });
+    if (kind === 'asset') { var na = list.filter(function (x) { return !x.acquired; }).length; if (na) s += ' · ' + t('panel.noAcq', { count: na }); }
     if (kind === 'debt' && list.length) {
       var w = 0, tot = 0;
       list.forEach(function (x) { var b = toBase(Number(x.balance) || 0, x.currency); if (b != null && x.interest != null) { w += b * x.interest; tot += b; } });
-      if (tot > 0) s += ' · average interest ' + fmtRate(Math.round(w / tot * 100) / 100);
+      if (tot > 0) s += ' · ' + t('panel.avgRate', { rate: fmtRate(Math.round(w / tot * 100) / 100) });
     }
     return s;
   }
@@ -839,12 +861,12 @@
     var list = S[k.list].filter(function (x) { return matches(x, st.q); });
     var total = sumOf(S[k.list], k.vkey);
     if (!list.length) {
-      body.append(h('p', { class: 'no-match' }, 'Nothing matches “' + st.q + '”. ', h('button', { class: 'linkbtn', type: 'button', onclick: function () { st.q = ''; var qi = $('q-' + kind); if (qi) { qi.value = ''; qi.focus(); } renderBody(kind); }, text: 'Clear search' })));
+      body.append(h('p', { class: 'no-match' }, t('list.noMatch', { q: st.q }), h('button', { class: 'linkbtn', type: 'button', onclick: function () { st.q = ''; var qi = $('q-' + kind); if (qi) { qi.value = ''; qi.focus(); } renderBody(kind); }, text: t('list.clear') })));
       return;
     }
     body.append(h('div', { class: 'colhead', 'aria-hidden': 'true' },
-      h('span', { text: k.one }), h('span', { text: kind === 'asset' ? 'Acquired' : kind === 'debt' ? 'Interest · updated' : 'Last updated' }),
-      h('span', { text: kind === 'asset' ? 'Estimated value' : kind === 'debt' ? 'Amount owed' : 'Balance' })));
+      h('span', { text: k.one }), h('span', { text: t(kind === 'asset' ? 'col.acquired' : kind === 'debt' ? 'col.interestUpdated' : 'col.lastUpdated') }),
+      h('span', { text: t(kind === 'asset' ? 'col.estValue' : kind === 'debt' ? 'col.owed' : 'col.balance') })));
     if (st.sort !== 'group' || st.q) {
       sortList(kind, list, st.sort === 'group' ? 'val' : st.sort).forEach(function (x) { body.append(rowFor(kind, x)); });
       return;
@@ -857,7 +879,7 @@
         var items = groups[o.g];
         body.append(h('div', { class: 'group-head' }, h('h3', { text: o.g }),
           h('span', { class: 'gh-r' }, total > 0 && o.t > 0 ? h('span', { class: 'share', text: pct(o.t / total) }) : null,
-            (items.length > 1 || items[0].currency !== S.base) ? h('span', { class: 'num', text: o.miss && !o.t ? 'No rate set' : fmt(o.t, S.base) }) : null)));
+            (items.length > 1 || items[0].currency !== S.base) ? h('span', { class: 'num', text: o.miss && !o.t ? t('row.noRate') : fmt(o.t, S.base) }) : null)));
         sortList(kind, items, 'val').forEach(function (x) { body.append(rowFor(kind, x, true)); });
       });
   }
@@ -876,17 +898,17 @@
   function renderAppearance() {
     var el = $('appearance');
     el.textContent = '';
-    el.append(sectionHead('palette', 'Appearance & privacy', 'Stored on this device only.'),
-      h('div', { class: 'set-row' }, h('span', { class: 'set-l' }, h('b', { text: 'Theme' })),
-        segmented('Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']], P.theme, function (v) {
+    el.append(sectionHead('palette', t('app.title'), t('app.desc')),
+      h('div', { class: 'set-row' }, h('span', { class: 'set-l' }, h('b', { text: t('theme.label') })),
+        segmented(t('theme.label'), THEMES.map(function (x) { return [x, t('theme.' + x)]; }), P.theme, function (v) {
           setTheme(v);
         })),
       h('div', { class: 'set-row' },
-        h('span', { class: 'set-l' }, h('b', { text: 'Hide amounts' }), h('span', { class: 'hint', text: 'Mask every number, handy in public. Also on the eye button.' })),
-        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': P.hide ? 'true' : 'false', 'aria-label': 'Hide amounts', onclick: togglePrivacy }, h('span', { class: 'knob' }))),
+        h('span', { class: 'set-l' }, h('b', { text: t('privacy.hide') }), h('span', { class: 'hint', text: t('set.hide.hint') })),
+        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': P.hide ? 'true' : 'false', 'aria-label': t('privacy.hide'), onclick: togglePrivacy }, h('span', { class: 'knob' }))),
       h('div', { class: 'set-row' },
-        h('span', { class: 'set-l' }, h('b', { text: 'Auto-lock' }), h('span', { class: 'hint', text: 'Sign out after a period without activity.' })),
-        segmented('Auto-lock', [[0, 'Off'], [5, '5 min'], [15, '15 min'], [60, '1 hr']], P.lock, function (v) {
+        h('span', { class: 'set-l' }, h('b', { text: t('set.lock') }), h('span', { class: 'hint', text: t('set.lock.hint') })),
+        segmented(t('set.lock'), [[0, t('set.off')], [5, t('set.min', { count: 5 })], [15, t('set.min', { count: 15 })], [60, t('set.hr', { count: 1 })]], P.lock, function (v) {
           P.lock = v; setPref('lock', String(v)); lastActive = Date.now(); renderAppearance();
         })));
   }
@@ -901,35 +923,35 @@
       renderSettings();
       var c = $(pendingBase ? 'base-confirm' : 'base-cur'); if (c) c.focus();
     });
-    el.append(sectionHead('globe', 'Currency & exchange rates', 'Totals and the trend line are shown in your base currency.'),
-      h('div', { class: 'set-row' }, h('label', { for: 'base-cur', class: 'set-l' }, h('b', { text: 'Base currency' })), h('span', { class: 'select' }, sel)));
+    el.append(sectionHead('globe', t('cur.title'), t('cur.desc')),
+      h('div', { class: 'set-row' }, h('label', { for: 'base-cur', class: 'set-l' }, h('b', { text: t('cur.base') })), h('span', { class: 'select' }, sel)));
     if (pendingBase) {
-      el.append(h('div', { class: 'confirm', role: 'alertdialog', 'aria-label': 'Confirm base currency change' },
+      el.append(h('div', { class: 'confirm', role: 'alertdialog', 'aria-label': t('cur.confirmAria') },
         icon('alert'),
-        h('p', {}, 'Switch totals to ', h('strong', { text: pendingBase }), '? This clears every exchange rate and the trend history.'),
+        h('p', {}, rich('cur.confirm', { code: h('strong', { text: pendingBase }) })),
         h('div', { class: 'actions' },
           h('button', { class: 'btn danger sm', id: 'base-confirm', type: 'button', onclick: function () {
             var b = pendingBase; pendingBase = null;
-            mutate(api('PUT', 'api/settings', { base: b }), 'Base currency set to ' + b);
-          }, text: 'Switch to ' + pendingBase }),
-          h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingBase = null; renderSettings(); $('base-cur').focus(); }, text: 'Cancel' }))));
+            mutate(api('PUT', 'api/settings', { base: b }), t('cur.set', { code: b }));
+          }, text: t('cur.switch', { code: pendingBase }) }),
+          h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingBase = null; renderSettings(); $('base-cur').focus(); }, text: t('cancel') }))));
     }
     var used = {};
     S.accounts.concat(S.assets, S.liabilities).forEach(function (x) { if (x.currency !== S.base) used[x.currency] = 1; });
     var codes = Object.keys(used).sort();
     if (!codes.length) {
-      el.append(h('p', { class: 'hint', text: 'Everything is in ' + S.base + '. Add a record in another currency and its exchange rate field appears here.' }));
+      el.append(h('p', { class: 'hint', text: t('cur.allIn', { base: S.base }) }));
       return;
     }
     el.append(h('div', { class: 'rates' }, codes.map(function (c) {
-      var inp = h('input', { type: 'text', inputmode: 'decimal', id: 'rate-' + c, value: S.rates[c] ? String(S.rates[c]) : '', placeholder: 'Not set', autocomplete: 'off' });
+      var inp = h('input', { type: 'text', inputmode: 'decimal', id: 'rate-' + c, value: S.rates[c] ? String(S.rates[c]) : '', placeholder: t('rate.notSet'), autocomplete: 'off' });
       inp.addEventListener('change', function () {
         var raw = inp.value.trim();
-        if (raw === '') return mutate(api('DELETE', 'api/rates/' + c), 'Exchange rate cleared');
+        if (raw === '') return mutate(api('DELETE', 'api/rates/' + c), t('rate.cleared'));
         var v = parseNum(raw);
         // Invalid input is reported instead of silently deleting the saved rate.
-        if (!(v > 0)) { banner('Enter the ' + c + ' rate as a number greater than zero, for example 16250.'); inp.focus(); return; }
-        mutate(api('PUT', 'api/rates/' + c, { rate: v }), 'Exchange rate saved');
+        if (!(v > 0)) { banner(t('rate.invalid', { code: c })); inp.focus(); return; }
+        mutate(api('PUT', 'api/rates/' + c, { rate: v }), t('rate.saved'));
       });
       return h('div', { class: 'rate' + (S.rates[c] ? '' : ' missing') },
         h('label', { for: 'rate-' + c, class: 'num' }, h('span', { class: 'ccy', text: c }), '1 ' + c + ' ='),
@@ -945,11 +967,11 @@
     file.addEventListener('change', function () {
       var f = file.files && file.files[0];
       if (!f) return;
-      if (f.size > 5 * 1024 * 1024) { banner('That file is too large to be a Balance Sheet backup.'); return; }
+      if (f.size > 5 * 1024 * 1024) { banner(t('exp.tooLarge')); return; }
       f.text().then(function (txt) {
         var j;
-        try { j = JSON.parse(txt); } catch (e) { throw new Error('That file is not valid JSON.'); }
-        if (!j || j.app !== 'balance-sheet' || !j.data) throw new Error('That file is not a Balance Sheet backup.');
+        try { j = JSON.parse(txt); } catch (e) { throw new Error(t('exp.notJson')); }
+        if (!j || j.app !== 'balance-sheet' || !j.data) throw new Error(t('exp.notBackup'));
         var d = j.data;
         pendingImport = { body: j, name: f.name, count: (d.accounts || []).length + (d.assets || []).length + (d.liabilities || []).length, exported: j.exported };
         banner('');
@@ -957,27 +979,29 @@
         var b = $('import-confirm'); if (b) b.focus();
       }).catch(function (e) { banner(e.message); });
     });
-    el.append(sectionHead('file', 'Export & backup', 'CSV files open in any spreadsheet. A backup file can restore everything later, on this or another server.'),
-      h('p', { class: 'sub-l', text: 'Spreadsheets' }),
+    el.append(sectionHead('file', t('exp.title'), t('exp.desc')),
+      h('p', { class: 'sub-l', text: t('exp.sheets') }),
       h('div', { class: 'actions split' }, KIND_ORDER.map(function (k) {
-        return h('a', { class: 'btn ghost', href: 'api/export/' + K[k].list + '.csv', download: true }, icon('download'), K[k].title);
+        // CSV column headers follow the language; the data itself stays as stored.
+        return h('a', { class: 'btn ghost', href: 'api/export/' + K[k].list + '.csv' + (I18N.lang === 'en' ? '' : '?lang=' + I18N.lang), download: true }, icon('download'), K[k].title);
       })),
-      h('p', { class: 'sub-l', text: 'Full backup' }),
+      h('p', { class: 'sub-l', text: t('exp.full') }),
       h('div', { class: 'actions split' },
-        h('a', { class: 'btn', href: 'api/export/backup.json', download: true }, icon('download'), 'Download backup'),
-        h('button', { class: 'btn ghost', type: 'button', onclick: function () { file.value = ''; file.click(); } }, icon('upload'), 'Restore from backup'),
+        h('a', { class: 'btn', href: 'api/export/backup.json', download: true }, icon('download'), t('exp.download')),
+        h('button', { class: 'btn ghost', type: 'button', onclick: function () { file.value = ''; file.click(); } }, icon('upload'), t('exp.restore')),
         file));
     if (pendingImport) {
-      el.append(h('div', { class: 'confirm', role: 'alertdialog', 'aria-label': 'Confirm restore' },
+      el.append(h('div', { class: 'confirm', role: 'alertdialog', 'aria-label': t('exp.confirmAria') },
         icon('alert'),
-        h('p', {}, 'Replace your ', h('strong', { text: plural(n, 'record', 'records') }), ' with the ', h('strong', { text: plural(pendingImport.count, 'record', 'records') }),
-          ' in “' + pendingImport.name + '”' + (pendingImport.exported ? ' (saved ' + fmtDate(String(pendingImport.exported).slice(0, 10)) + ')' : '') + '? Rates, base currency and trend history are replaced too. This cannot be undone.'),
+        h('p', {}, rich('exp.confirm', {
+          cur: h('strong', { text: t('exp.records', { count: n }) }), inc: h('strong', { text: t('exp.records', { count: pendingImport.count }) }),
+          file: pendingImport.name, saved: pendingImport.exported ? t('exp.saved', { date: fmtDate(String(pendingImport.exported).slice(0, 10)) }) : '' })),
         h('div', { class: 'actions' },
           h('button', { class: 'btn danger sm', id: 'import-confirm', type: 'button', onclick: function (ev) {
             var p = pendingImport; pendingImport = null; ev.currentTarget.disabled = true;
-            mutate(api('POST', 'api/import', p.body), 'Backup restored');
-          }, text: 'Replace everything' }),
-          h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingImport = null; renderExport(); }, text: 'Cancel' }))));
+            mutate(api('POST', 'api/import', p.body), t('exp.restored'));
+          }, text: t('exp.replace') }),
+          h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingImport = null; renderExport(); }, text: t('cancel') }))));
     }
   }
 
@@ -988,22 +1012,22 @@
     var nxt = pinInput('pw-new', 'new-password', 6);
     var nxt2 = pinInput('pw-new2', 'new-password', 6);
     var err = h('p', { class: 'warnline', 'aria-live': 'polite' });
-    var btn = h('button', { class: 'btn primary', type: 'submit', text: 'Change PIN' });
+    var btn = h('button', { class: 'btn primary', type: 'submit', text: t('sec.change') });
     var form = h('form', { class: 'pin-form', novalidate: true },
-      field('Current PIN', 'pw-cur', cur),
-      field('New PIN', 'pw-new', nxt),
-      field('Confirm new PIN', 'pw-new2', nxt2),
+      field(t('sec.current'), 'pw-cur', cur),
+      field(t('pin.new'), 'pw-new', nxt),
+      field(t('sec.confirmNew'), 'pw-new2', nxt2),
       err, h('div', { class: 'actions' }, btn));
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       err.textContent = '';
-      if (!cur.value) { err.textContent = 'Enter your current PIN.'; cur.focus(); return; }
-      if (!isPin(nxt.value)) { err.textContent = 'Use a new PIN of exactly 6 digits.'; nxt.focus(); return; }
-      if (nxt.value !== nxt2.value) { err.textContent = 'The two new PINs do not match.'; nxt2.focus(); return; }
+      if (!cur.value) { err.textContent = t('sec.enterCurrent'); cur.focus(); return; }
+      if (!isPin(nxt.value)) { err.textContent = t('sec.invalidNew'); nxt.focus(); return; }
+      if (nxt.value !== nxt2.value) { err.textContent = t('sec.mismatch'); nxt2.focus(); return; }
       btn.disabled = true;
       api('POST', 'api/auth/pin', { current: cur.value, next: nxt.value }).then(function () {
         cur.value = ''; nxt.value = ''; nxt2.value = ''; btn.disabled = false;
-        toast('PIN changed. Other devices were signed out.', true);
+        toast(t('sec.changed'), true);
         loadDevices();
       }, function (e) {
         if (e.status === 401) return sessionExpired();
@@ -1011,7 +1035,7 @@
       });
     });
     var dev = h('div', { class: 'set-row', id: 'devices' });
-    el.append(sectionHead('lock', 'Security', 'Your PIN protects every device signed in to this server.'), form, dev);
+    el.append(sectionHead('lock', t('sec.title'), t('sec.desc')), form, dev);
     loadDevices();
   }
   function loadDevices() {
@@ -1020,15 +1044,15 @@
     api('GET', 'api/me').then(function (me) {
       el.textContent = '';
       var n = me.otherSessions || 0;
-      var b = h('button', { class: 'btn ghost sm', type: 'button', disabled: !n, text: 'Sign out others' });
+      var b = h('button', { class: 'btn ghost sm', type: 'button', disabled: !n, text: t('dev.signOutOthers') });
       b.addEventListener('click', function () {
         b.disabled = true;
         api('POST', 'api/auth/logout-others', {}).then(function (r) {
-          toast(plural(r.signedOut, 'device', 'devices') + ' signed out', true); loadDevices();
+          toast(t('dev.signedOut', { count: r.signedOut }), true); loadDevices();
         }, function (e) { if (e.status === 401) return sessionExpired(); banner(e.message); b.disabled = false; });
       });
-      el.append(h('span', { class: 'set-l' }, h('b', {}, icon('devices'), 'Other devices'),
-        h('span', { class: 'hint', text: n ? plural(n, 'other device is', 'other devices are') + ' signed in.' : 'Only this device is signed in.' })), b);
+      el.append(h('span', { class: 'set-l' }, h('b', {}, icon('devices'), t('dev.title')),
+        h('span', { class: 'hint', text: n ? t('dev.count', { count: n }) : t('dev.none') })), b);
     }, function (e) { if (e.status === 401) sessionExpired(); });
   }
 
@@ -1058,8 +1082,8 @@
   function field(label, id, control, full, hint) {
     return h('div', { class: 'field' + (full ? ' ' + (full === true ? 'full' : full) : '') }, h('label', { for: id, text: label }), control, hint ? h('p', { class: 'hint sm', text: hint }) : null);
   }
-  function selectOf(id, opts, val) {
-    var s = h('select', { id: id }, opts.map(function (o) { return h('option', { value: o, text: o }); }));
+  function selectOf(id, opts, val, label) {
+    var s = h('select', { id: id }, opts.map(function (o) { return h('option', { value: o, text: label ? label(o) : o }); }));
     s.value = val;
     return h('span', { class: 'select' }, s);
   }
@@ -1072,17 +1096,17 @@
     var f = {};
     var types = S[k.typesKey];
     // Limits match the server so nothing is silently cut off.
-    f.bank = h('input', { type: 'text', id: 'f-bank', list: 'dl-names', value: d.bank || '', autocomplete: 'off', maxlength: 80, placeholder: 'e.g. BCA, Mandiri' });
-    f.lender = h('input', { type: 'text', id: 'f-lender', list: 'dl-names', value: d.lender || '', autocomplete: 'off', maxlength: 80, placeholder: 'e.g. BCA (optional)' });
+    f.bank = h('input', { type: 'text', id: 'f-bank', list: 'dl-names', value: d.bank || '', autocomplete: 'off', maxlength: 80, placeholder: t('ph.bank') });
+    f.lender = h('input', { type: 'text', id: 'f-lender', list: 'dl-names', value: d.lender || '', autocomplete: 'off', maxlength: 80, placeholder: t('ph.lender') });
     f.name = h('input', { type: 'text', id: 'f-name', value: d.name || '', autocomplete: 'off', maxlength: isA ? 80 : 120,
-      placeholder: isA ? 'e.g. Payroll (optional)' : isD ? 'e.g. Home loan, Visa card' : 'e.g. Apartment, Honda Civic' });
-    var typeWrap = selectOf('f-type', types, d[k.typeField] || types[0]);
+      placeholder: t(isA ? 'ph.accName' : isD ? 'ph.debtName' : 'ph.assetName') });
+    var typeWrap = selectOf('f-type', types, d[k.typeField] || types[0], tv);
     var curWrap = selectOf('f-cur', S.currencies, d.currency || S.base);
     f.type = typeWrap.firstChild; f.cur = curWrap.firstChild;
     f.val = h('input', { type: 'text', id: 'f-val', class: 'num big-in', inputmode: 'decimal', value: item ? String(d[k.vkey]) : '', autocomplete: 'off', placeholder: '0' });
     f.acq = h('input', { type: 'date', id: 'f-acq', value: d.acquired || '', max: today() });
-    f.rate = h('input', { type: 'text', id: 'f-rate', inputmode: 'decimal', value: d.interest != null ? String(d.interest) : '', autocomplete: 'off', placeholder: 'e.g. 6.5 (optional)' });
-    f.note = h('textarea', { id: 'f-note', maxlength: 500, rows: 2, placeholder: 'Optional' });
+    f.rate = h('input', { type: 'text', id: 'f-rate', inputmode: 'decimal', value: d.interest != null ? String(d.interest) : '', autocomplete: 'off', placeholder: t('ph.rate') });
+    f.note = h('textarea', { id: 'f-note', maxlength: 500, rows: 2, placeholder: t('ph.optional') });
     f.note.value = d.note || '';
 
     var names = {};
@@ -1091,19 +1115,19 @@
     var dl = h('datalist', { id: 'dl-names' }, Object.keys(names).sort().map(function (b) { return h('option', { value: b }); }));
 
     var fields = isA
-      ? [field('Bank or wallet', 'f-bank', f.bank, 'half'), field('Account name', 'f-name', f.name, 'half'),
-         field('Type', 'f-type', typeWrap, 'wide'), field('Currency', 'f-cur', curWrap, 'narrow'),
-         field('Current balance', 'f-val', f.val, 'full'), field('Note', 'f-note', f.note, 'full')]
+      ? [field(t('f.bank'), 'f-bank', f.bank, 'half'), field(t('f.accName'), 'f-name', f.name, 'half'),
+         field(t('f.type'), 'f-type', typeWrap, 'wide'), field(t('f.currency'), 'f-cur', curWrap, 'narrow'),
+         field(t('f.curBal'), 'f-val', f.val, 'full'), field(t('f.note'), 'f-note', f.note, 'full')]
       : isS
-        ? [field('Name', 'f-name', f.name, 'full'), field('Category', 'f-type', typeWrap, 'wide'), field('Currency', 'f-cur', curWrap, 'narrow'),
-           field('Estimated value', 'f-val', f.val, 'half'), field('Acquired date', 'f-acq', f.acq, 'half'),
-           field('Note', 'f-note', f.note, 'full')]
-        : [field('Name', 'f-name', f.name, 'half'), field('Lender', 'f-lender', f.lender, 'half'),
-           field('Type', 'f-type', typeWrap, 'wide'), field('Currency', 'f-cur', curWrap, 'narrow'),
-           field('Amount owed', 'f-val', f.val, 'half'), field('Interest % per year', 'f-rate', f.rate, 'half'),
-           field('Note', 'f-note', f.note, 'full')];
+        ? [field(t('f.name'), 'f-name', f.name, 'full'), field(t('f.category'), 'f-type', typeWrap, 'wide'), field(t('f.currency'), 'f-cur', curWrap, 'narrow'),
+           field(t('f.estValue'), 'f-val', f.val, 'half'), field(t('f.acqDate'), 'f-acq', f.acq, 'half'),
+           field(t('f.note'), 'f-note', f.note, 'full')]
+        : [field(t('f.name'), 'f-name', f.name, 'half'), field(t('f.lender'), 'f-lender', f.lender, 'half'),
+           field(t('f.type'), 'f-type', typeWrap, 'wide'), field(t('f.currency'), 'f-cur', curWrap, 'narrow'),
+           field(t('f.owed'), 'f-val', f.val, 'half'), field(t('f.rate'), 'f-rate', f.rate, 'half'),
+           field(t('f.note'), 'f-note', f.note, 'full')];
 
-    var saveBtn = h('button', { class: 'btn primary', type: 'submit', text: item ? 'Save changes' : k.add });
+    var saveBtn = h('button', { class: 'btn primary', type: 'submit', text: item ? t('ed.save') : k.add });
     var delBtn = null, delTimer = null;
     function fail(e) {
       if (e.status === 401) return sessionExpired();
@@ -1112,52 +1136,52 @@
     function done(st, msg) { S = st; closeEditor(); render(); if (msg) toast(msg, true); }
 
     if (item) {
-      delBtn = h('button', { class: 'btn quiet-danger', type: 'button', text: 'Delete' });
+      delBtn = h('button', { class: 'btn quiet-danger', type: 'button', text: t('ed.delete') });
       delBtn.addEventListener('click', function () {
         if (!delBtn.getAttribute('data-arm')) {
           delBtn.setAttribute('data-arm', '1');
           delBtn.className = 'btn danger';
-          delBtn.textContent = 'Confirm delete';
+          delBtn.textContent = t('ed.confirmDelete');
           delTimer = setTimeout(function () {
             delBtn.removeAttribute('data-arm');
             delBtn.className = 'btn quiet-danger';
-            delBtn.textContent = 'Delete';
+            delBtn.textContent = t('ed.delete');
           }, 4000);
           return;
         }
         clearTimeout(delTimer);
         saveBtn.disabled = true; delBtn.disabled = true;
-        api('DELETE', k.api + '/' + item.id).then(function (st) { opener = null; done(st, k.one + ' deleted'); }, fail);
+        api('DELETE', k.api + '/' + item.id).then(function (st) { opener = null; done(st, t('kind.' + kind + '.deleted')); }, fail);
       });
     }
 
-    var title = (item ? 'Edit ' : 'New ') + (isA ? 'bank balance' : isS ? 'asset' : 'debt');
+    var title = t('kind.' + kind + (item ? '.edit' : '.new'));
     var form = h('form', { novalidate: true },
       h('header', { class: 'sheet-head' },
         h('span', { class: 'chip-ic ' + k.cls }, icon(k.icon)),
         h('div', {}, h('h2', { id: 'sheet-title', text: title }),
           item && item.updated ? h('p', { class: 'hint', text: ago(item.updated).text }) : null),
-        h('button', { class: 'iconbtn sm', type: 'button', 'aria-label': 'Close', onclick: function () { closeEditor(); } }, icon('close'))),
+        h('button', { class: 'iconbtn sm', type: 'button', 'aria-label': t('ed.close'), onclick: function () { closeEditor(); } }, icon('close'))),
       h('div', { class: 'fields' }, fields), err,
       h('footer', { class: 'actions' },
         delBtn, h('span', { class: 'grow' }),
-        h('button', { class: 'btn ghost', type: 'button', onclick: function () { closeEditor(); }, text: 'Cancel' }),
+        h('button', { class: 'btn ghost', type: 'button', onclick: function () { closeEditor(); }, text: t('cancel') }),
         saveBtn));
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       err.textContent = '';
       var v = parseNum(f.val.value);
-      if (isA && !f.bank.value.trim()) { err.textContent = 'Enter the bank or wallet name.'; f.bank.focus(); return; }
-      if (!isA && !f.name.value.trim()) { err.textContent = isD ? 'Enter a name for this debt.' : 'Enter a name for this asset.'; f.name.focus(); return; }
-      if (isNaN(v)) { err.textContent = 'Enter the amount as a number, for example 2500000 or 1250.50.'; f.val.focus(); return; }
-      if (Math.abs(v) >= 1e13) { err.textContent = 'That amount is too large.'; f.val.focus(); return; }
-      if (isD && v < 0) { err.textContent = 'Enter the amount you owe as a positive number.'; f.val.focus(); return; }
-      if (isS && f.acq.value && f.acq.value > today()) { err.textContent = 'The acquired date cannot be in the future.'; f.acq.focus(); return; }
+      if (isA && !f.bank.value.trim()) { err.textContent = t('v.bank'); f.bank.focus(); return; }
+      if (!isA && !f.name.value.trim()) { err.textContent = t(isD ? 'v.debtName' : 'v.assetName'); f.name.focus(); return; }
+      if (isNaN(v)) { err.textContent = t('v.amount'); f.val.focus(); return; }
+      if (Math.abs(v) >= 1e13) { err.textContent = t('v.tooLarge'); f.val.focus(); return; }
+      if (isD && v < 0) { err.textContent = t('v.debtPositive'); f.val.focus(); return; }
+      if (isS && f.acq.value && f.acq.value > today()) { err.textContent = t('v.acqFuture'); f.acq.focus(); return; }
       var rate = null;
       if (isD && f.rate.value.trim()) {
         rate = parseNum(f.rate.value.replace('%', ''));
-        if (isNaN(rate) || rate < 0 || rate > 100) { err.textContent = 'Enter the interest rate as a percentage between 0 and 100.'; f.rate.focus(); return; }
+        if (isNaN(rate) || rate < 0 || rate > 100) { err.textContent = t('v.rate'); f.rate.focus(); return; }
       }
       var body = isA
         ? { bank: f.bank.value, name: f.name.value, type: f.type.value, currency: f.cur.value, balance: v, note: f.note.value }
@@ -1166,7 +1190,7 @@
           : { name: f.name.value, lender: f.lender.value, type: f.type.value, currency: f.cur.value, balance: v, interest: rate, note: f.note.value };
       saveBtn.disabled = true;
       api(item ? 'PUT' : 'POST', item ? k.api + '/' + item.id : k.api, body).then(function (st) {
-        done(st, k.one + (item ? ' updated' : ' added'));
+        done(st, t('kind.' + kind + (item ? '.updated' : '.added')));
       }, fail);
     });
 
@@ -1182,6 +1206,14 @@
     document.addEventListener('keydown', onKey);
     (item ? f.val : (isA ? f.bank : f.name)).focus();
   }
+
+  // Language switch: redraw whatever screen is showing (the app keeps its route; an open editor closes).
+  var redraw = null;
+  I18N.onChange(function () {
+    if (!redraw) return;
+    redraw();
+    var b = document.querySelector('[data-lang-toggle]'); if (b) b.focus();
+  });
 
   boot();
 })();
