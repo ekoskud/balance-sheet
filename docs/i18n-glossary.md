@@ -17,6 +17,11 @@ Shared by every app in the suite (hub, Balance Sheet, Kartu Kredit, Garasi). Kee
   short imperative verbs on buttons ("Simpan", "Tambah kartu"), sentence case, no exclamation marks.
   Keep established loanwords/brand terms: PIN, CSV, PDF, e-wallet, paylater, dashboard.
 - Server error messages stay English in the API (backward compatible); clients map known messages with `I18N.srv()`.
+- Theme follows the same model: `localStorage["suite-theme"]` (`system` / `light` / `dark`), shared by every app on the
+  same origin and synced across tabs. Vanilla apps use `public/theme.js` (byte-identical, loaded in `<head>`), which also
+  copies an old per-app theme key over once.
+- Settings page: section titles and row labels in sentence case; language names in the Language row are endonyms and
+  are never translated (`English`, `Bahasa Indonesia`).
 
 ## Navigation & shell
 
@@ -26,11 +31,15 @@ Shared by every app in the suite (hub, Balance Sheet, Kartu Kredit, Garasi). Kee
 | Overview | Ringkasan |
 | Settings | Pengaturan |
 | Language | Bahasa |
+| English / Bahasa Indonesia (language names) | English / Bahasa Indonesia (never translated) |
 | Theme | Tema |
 | System / Light / Dark | Sistem / Terang / Gelap |
 | Theme: Dark. Switch to light | Tema: Gelap. Ganti ke terang |
 | Lock | Kunci |
 | Lock and sign out | Kunci dan keluar |
+| Lock now | Kunci sekarang |
+| About | Tentang |
+| Danger zone | Zona berbahaya |
 | Sign in | Masuk |
 | Sign out | Keluar |
 | Sign out others | Keluarkan perangkat lain |
@@ -174,5 +183,6 @@ Shared by every app in the suite (hub, Balance Sheet, Kartu Kredit, Garasi). Kee
 | Mortgage / Car loan / Personal loan / Pay later | KPR / Kredit kendaraan / Pinjaman pribadi / Paylater |
 | Stored on this device only. | Hanya disimpan di perangkat ini. |
 | Appearance | Tampilan |
+| Data & backup | Data & cadangan |
 | Hide amounts | Sembunyikan nominal |
 | e.g. … | mis. … |

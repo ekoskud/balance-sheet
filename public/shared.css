@@ -237,3 +237,96 @@ label { margin-bottom: 6px; }
 
 /* Language toggle ("EN" / "ID"): an .iconbtn placed right after the theme toggle, wired by i18n.js via [data-lang-toggle]. */
 .iconbtn.lang-btn { font-family: var(--ds-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase; }
+
+/* ===== Settings page (Ledger Suite; keep identical in shared.css and Garasi index.css).
+   Everything is scoped under .settings so it cannot collide with app classes (Kartu .meter .seg, Balance .set-row, global .btn.danger). ===== */
+.settings { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.settings .set-section {
+  min-width: 0; background: var(--ds-surface); border: 1px solid var(--ds-line);
+  border-radius: var(--ds-radius); box-shadow: var(--ds-shadow);
+}
+.settings .set-head { padding: 22px 24px 6px; }
+.settings .set-head h2 { margin: 0; font-family: var(--ds-font); font-size: 16px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; color: var(--ds-ink); }
+.settings .set-head p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ds-muted); }
+
+.settings .set-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 24px;
+  padding: 16px 24px; border-top: 1px solid var(--ds-line);
+}
+.settings .set-head + .set-row { border-top: 0; }
+.settings .set-row:last-child { padding-bottom: 22px; }
+.settings .set-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.settings .set-label {
+  display: inline-flex; align-items: center; gap: 8px; margin: 0;
+  font-size: 14px; font-weight: 560; letter-spacing: -0.01em; line-height: 1.4; color: var(--ds-ink);
+}
+.settings .set-label svg, .settings .set-label .ic, .settings .set-label .ico { width: 16px; height: 16px; color: var(--ds-muted); }
+.settings .set-desc { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ds-muted); }
+.settings .set-row-ctrl { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.settings .set-row-ctrl > select, .settings .set-row-ctrl > .select { width: 200px; }
+.settings .set-row.is-block { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.settings .set-row.is-block > .set-row-ctrl { display: block; }
+.settings .set-row.is-block > .set-row-ctrl > .set-actions { margin-top: 2px; }
+.settings .set-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings .set-sub { margin: 4px 0 8px; font-family: var(--ds-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ds-muted); }
+
+/* Forms inside a block row (PIN change) */
+.settings .set-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.settings .set-form > .set-form-full, .settings .set-form > .set-error, .settings .set-form > .set-form-actions { grid-column: 1 / -1; }
+.settings .set-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.settings .set-error { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--ds-bad-soft); color: var(--ds-bad); font-size: 13px; font-weight: 500; }
+.settings .set-error:empty { display: none; }
+
+/* Inline confirmation for destructive actions (spans the whole row) */
+.settings .set-confirm {
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 10px;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--ds-bad) 30%, var(--ds-line));
+  background: var(--ds-bad-soft); font-size: 13px; line-height: 1.45; color: var(--ds-ink-2);
+}
+.settings .set-confirm > svg, .settings .set-confirm > .ic, .settings .set-confirm > .ico { width: 16px; height: 16px; margin-top: 2px; color: var(--ds-bad); }
+.settings .set-confirm p { margin: 0; }
+.settings .set-confirm-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* Danger zone */
+.settings .set-section.set-danger { border-color: color-mix(in srgb, var(--ds-bad) 35%, var(--ds-line)); }
+.settings .set-danger .set-head h2 { color: var(--ds-bad); }
+
+/* Buttons used by Settings */
+.settings .btn.danger { background: var(--ds-bad); border-color: var(--ds-bad); color: var(--ds-surface); }
+.settings .btn.danger:hover:not(:disabled) { background: var(--ds-bad); filter: brightness(1.08); }
+.settings .btn.danger-ghost { background: var(--ds-surface); border-color: color-mix(in srgb, var(--ds-bad) 40%, var(--ds-line-2)); color: var(--ds-bad); }
+.settings .btn.danger-ghost:hover:not(:disabled) { background: var(--ds-bad-soft); border-color: var(--ds-bad); }
+
+/* Segmented control and switch */
+.settings .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--ds-surface-3); border: 1px solid var(--ds-line); }
+.settings .seg button {
+  flex: 1 0 auto; min-height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent;
+  font: inherit; font-size: 12.5px; font-weight: 520; color: var(--ds-muted); white-space: nowrap; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.settings .seg button:hover { color: var(--ds-ink); }
+.settings .seg button[aria-pressed="true"] { background: var(--ds-surface); color: var(--ds-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.settings .switch { position: relative; flex: none; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: var(--ds-line-2); cursor: pointer; transition: background 0.2s; }
+.settings .switch .knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.2s var(--ds-ease); }
+.settings .switch[aria-checked="true"] { background: var(--focus); }
+.settings .switch[aria-checked="true"] .knob { transform: translateX(18px); }
+
+/* Phones and narrow tablets: rows stack, controls go full width (switch rows stay inline) */
+@media (max-width: 899px) {
+  .settings { max-width: none; }
+  .settings .set-head { padding: 18px 18px 4px; }
+  .settings .set-row { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 10px; padding: 14px 18px; }
+  .settings .set-row:last-child { padding-bottom: 18px; }
+  .settings .set-row-ctrl { justify-content: stretch; }
+  .settings .set-row-ctrl > .btn, .settings .set-row-ctrl > .seg, .settings .set-row-ctrl > select, .settings .set-row-ctrl > .select, .settings .set-actions > .btn { flex: 1 1 100%; width: 100%; }
+  .settings .set-row-ctrl > .seg { display: flex; }
+  .settings .seg button { flex: 1 1 0; padding: 0 8px; }
+  .settings .set-row.is-inline { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .settings .set-row.is-inline > .set-row-ctrl { justify-content: flex-end; }
+  .settings .set-form { grid-template-columns: minmax(0, 1fr); }
+  .settings .set-form-actions > .btn { flex: 1; }
+  .settings .set-confirm { grid-template-columns: minmax(0, 1fr); }
+  .settings .set-confirm > svg, .settings .set-confirm > .ic, .settings .set-confirm > .ico { display: none; }
+  .settings .set-confirm-actions { grid-column: 1; }
+  .settings .set-confirm-actions > .btn { flex: 1; }
+}

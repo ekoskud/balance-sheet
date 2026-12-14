@@ -20,22 +20,19 @@
 .page-head h1, .auth h1 { font-family: var(--ds-font); font-weight: 600; letter-spacing: -0.04em; line-height: 1.04; }
 .page-head h1 { font-size: clamp(30px, 3.6vw, 42px); }
 .auth h1 { font-size: clamp(30px, 4vw, 36px); }
-.eyebrow, .page-head .eyebrow, .group-head h3, .colhead, .sub-l {
+.eyebrow, .page-head .eyebrow, .group-head h3, .colhead {
   font-family: var(--ds-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ds-muted);
 }
 .net, .ph-total { font-family: var(--ds-font); font-weight: 520; letter-spacing: -0.045em; }
 
 /* Balance Sheet: surfaces and controls */
-.panel, .card, .section { border-color: var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow); }
-.card, .section { padding: 22px 24px; }
+.panel, .card { border-color: var(--ds-line); border-radius: var(--ds-radius); box-shadow: var(--ds-shadow); }
+.card { padding: 22px 24px; }
 .btn.sm { min-height: 32px; height: 32px; padding: 0 12px; font-size: 12.5px; }
 .iconbtn { width: 38px; height: 38px; }
 .iconbtn.sm { width: 32px; height: 32px; }
 .iconbtn[aria-pressed="true"] { background: var(--ds-ink); border-color: var(--ds-ink); color: var(--on-primary); }
-.seg { padding: 3px; border-radius: 999px; background: var(--ds-surface-3); border: 1px solid var(--ds-line); }
-.seg button { min-height: 28px; height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 520; }
-.seg button[aria-pressed="true"] { background: var(--ds-surface); color: var(--ds-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
-.notice, .notice-bar, .banner, .confirm { border-radius: 12px; }
+.notice, .notice-bar, .banner { border-radius: 12px; }
 
 /* Balance Sheet: login illustration (an asset card and a net-worth chart) */
 .art-card.a1 { background: linear-gradient(150deg, #E2BE74, #8A6519); }
@@ -50,16 +47,13 @@
 }
 .art-card.a2::after { content: attr(data-label); position: absolute; left: 30px; top: 26px; font-family: var(--ds-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(236, 238, 233, 0.72); }
 
-/* Balance Sheet: list pages, settings grid and hero labels follow the suite pattern */
+/* Balance Sheet: list pages and hero labels follow the suite pattern */
 .panel > .listbar:first-child, .panel > .empty:first-child { border-top: 0; }
 .col-head { font-family: var(--ds-mono); font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; }
 .col-head .num { font-family: var(--ds-font); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
-.settings-view { max-width: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
-.settings-view > .pagehead { grid-column: 1 / -1; }
-.sec-head .chip-ic { display: none; }
-@media (max-width: 1100px) { .settings-view { grid-template-columns: minmax(0, 1fr); } }
-.set-row { padding: 14px 0; border: 0; border-top: 1px solid var(--ds-line); border-radius: 0; background: transparent; }
-.sec-head + .set-row { border-top: 0; padding-top: 4px; }
+
+/* Settings: same icon-to-label gap as the other suite apps (this app's base .btn uses 7px) */
+.settings .btn { gap: 8px; }
 
 /* Phones: five tool buttons (hub, theme, language, privacy, lock) leave no room for the "Sheet" suffix, so the top bar shows the short brand. */
 @media (max-width: 399px) { .side .wordmark em { display: none; } }

@@ -61,21 +61,19 @@
   /* ---------- preferences (stored on this device only) ---------- */
   function pref(k, d) { try { var v = localStorage.getItem('bs.' + k); return v == null ? d : v; } catch (e) { return d; } }
   function setPref(k, v) { try { localStorage.setItem('bs.' + k, v); } catch (e) {} }
-  var P = { theme: pref('theme', 'system'), hide: pref('hide', '0') === '1', lock: Number(pref('lock', '0')) || 0 };
-  function applyTheme() {
-    if (P.theme === 'light' || P.theme === 'dark') document.documentElement.setAttribute('data-theme', P.theme);
-    else document.documentElement.removeAttribute('data-theme');
-  }
-  applyTheme();
-  var THEMES = ['system', 'light', 'dark'];
-  function setTheme(v) {
-    P.theme = v; setPref('theme', v); applyTheme();
+  var P = { hide: pref('hide', '0') === '1', lock: Number(pref('lock', '0')) || 0 };
+  // Theme is a suite-wide setting (theme.js, localStorage "suite-theme"), applied before first paint and synced across tabs/apps.
+  var THEMES = SuiteTheme.list;
+  function setTheme(v) { SuiteTheme.set(v); }
+  SuiteTheme.onChange(function () {
+    var had = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('theme-btn');
     document.querySelectorAll('.theme-btn').forEach(function (b) { b.replaceWith(themeBtn()); });
+    if (had) { var tb = document.querySelector('.theme-btn'); if (tb) tb.focus(); }
     if (S && $('nav')) { renderAppearance(); var c = $('chart'); if (c && route() === 'overview') drawChart(c); }
-  }
+  });
   // Cycles System → Light → Dark, matching the companion app.
   function themeBtn() {
-    var cur = THEMES.indexOf(P.theme) >= 0 ? P.theme : 'system', next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
+    var cur = SuiteTheme.value, next = SuiteTheme.next;
     var name = I18N.t('theme.' + cur);
     return h('button', { class: 'iconbtn theme-btn', type: 'button', title: I18N.t('theme.title', { name: name }), 'aria-label': I18N.t('theme.aria', { name: name, next: I18N.t('theme.next.' + next) }),
       onclick: function () { setTheme(next); var b = document.querySelector('.theme-btn'); if (b) b.focus(); } },
@@ -428,12 +426,11 @@
         h('div', { class: 'view', id: 'v-accounts', hidden: true }, h('header', { class: 'pagehead', id: 'h-account' }), h('section', { class: 'panel', id: 'p-account' })),
         h('div', { class: 'view', id: 'v-assets', hidden: true }, h('header', { class: 'pagehead', id: 'h-asset' }), h('section', { class: 'panel', id: 'p-asset' })),
         h('div', { class: 'view', id: 'v-debts', hidden: true }, h('header', { class: 'pagehead', id: 'h-debt' }), h('section', { class: 'panel', id: 'p-debt' })),
-        h('div', { class: 'view settings-view', id: 'v-settings', hidden: true },
+        h('div', { class: 'view', id: 'v-settings', hidden: true },
           h('header', { class: 'pagehead' }, h('div', {}, h('p', { class: 'sub', text: t('settings.sub') }), h('h1', { text: t('nav.settings') }))),
-          h('section', { class: 'section', id: 'appearance' }),
-          h('section', { class: 'section', id: 'settings' }),
-          h('section', { class: 'section', id: 'export' }),
-          h('section', { class: 'section', id: 'security' }))),
+          h('div', { class: 'settings' }, ['set-appearance', 'set-currency', 'set-security', 'set-data', 'set-about'].map(function (id) {
+            return h('section', { class: 'set-section', id: id, 'aria-labelledby': id + '-h' });
+          })))),
       h('nav', { class: 'bottom', id: 'nav-b', 'aria-label': t('nav.aria') }),
       h('div', { id: 'layer' })));
     lastActive = Date.now();
@@ -515,7 +512,7 @@
     if (!S || !$('nav')) return;
     renderNav(); renderSummary(); renderCards(); renderInsights();
     KIND_ORDER.forEach(renderPanel);
-    renderAppearance(); renderSettings(); renderExport();
+    renderAppearance(); renderSettings(); renderExport(); renderAbout();
     applyRoute();
   }
 
@@ -884,38 +881,87 @@
       });
   }
 
-  /* ---------- settings ---------- */
-  function sectionHead(ic, title, desc) {
-    return h('div', { class: 'sec-head' }, h('span', { class: 'chip-ic neutral' }, icon(ic)),
-      h('div', {}, h('h2', { text: title }), desc ? h('p', { class: 'hint', text: desc }) : null));
+  /* ---------- settings (Ledger Suite settings pattern, see .settings in shared.css) ---------- */
+  function setHead(id, title, desc) {
+    return h('div', { class: 'set-head' }, h('h2', { id: id + '-h', text: title }), desc ? h('p', { text: desc }) : null);
   }
-  function segmented(label, opts, val, onPick) {
-    return h('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map(function (o) {
-      return h('button', { type: 'button', 'aria-pressed': String(o[0]) === String(val) ? 'true' : 'false', text: o[1], onclick: function () { onPick(o[0]); } });
+  // Refills one of the section shells created in showApp().
+  function setSection(id, title, desc, rows) {
+    var el = $(id);
+    if (!el) return null;
+    el.textContent = '';
+    el.append(setHead(id, title, desc));
+    add(el, rows);
+    return el;
+  }
+  // opts: layout ('block' | 'inline'), labelFor (when the control is one input/select), labelId, icon, id,
+  // extra (appended after the control, e.g. a confirm strip).
+  function setRow(label, desc, ctrl, opts) {
+    var o = opts || {};
+    var lab = o.labelFor
+      ? h('label', { class: 'set-label', for: o.labelFor }, o.icon ? icon(o.icon) : null, label)
+      : h('span', { class: 'set-label', id: o.labelId }, o.icon ? icon(o.icon) : null, label);
+    return h('div', { class: 'set-row' + (o.layout ? ' is-' + o.layout : ''), id: o.id },
+      label != null ? h('div', { class: 'set-row-text' }, lab, desc ? h('span', { class: 'set-desc' }, desc) : null) : null,
+      ctrl ? h('div', { class: 'set-row-ctrl' }, ctrl) : null,
+      o.extra || null);
+  }
+  // Segmented control: opts are [value, label, lang?]. Focus stays on the picked option after the re-render.
+  function segmented(labelId, opts, val, onPick) {
+    var gid = labelId + '-seg';
+    return h('div', { class: 'seg', role: 'group', id: gid, 'aria-labelledby': labelId }, opts.map(function (o) {
+      var v = String(o[0]);
+      return h('button', { type: 'button', lang: o[2], 'data-v': v, 'aria-pressed': v === String(val) ? 'true' : 'false', text: o[1], onclick: function () {
+        onPick(o[0]);
+        var b = document.querySelector('#' + gid + ' [data-v="' + v + '"]'); if (b) b.focus();
+      } });
     }));
+  }
+  // Inline confirmation strip for a destructive action. onConfirm gets the confirm button (it disables itself while
+  // the request runs); Cancel and Escape call onCancel, which returns focus to the trigger.
+  function setConfirm(id, msg, confirmLabel, onConfirm, onCancel) {
+    var yes = h('button', { class: 'btn danger sm', id: id, type: 'button', text: confirmLabel });
+    yes.addEventListener('click', function () { onConfirm(yes); });
+    var strip = h('div', { class: 'set-confirm', role: 'alertdialog', 'aria-labelledby': id + '-msg' },
+      icon('alert'), h('p', { id: id + '-msg' }, msg),
+      h('div', { class: 'set-confirm-actions' }, yes, h('button', { class: 'btn ghost sm', type: 'button', onclick: onCancel, text: t('cancel') })));
+    strip.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } });
+    return strip;
+  }
+  // Settings changes: success re-renders and toasts; errors toast and leave the page (and any confirm strip) as it is.
+  function setMutate(p, okMsg, btn, onOk) {
+    if (btn) btn.disabled = true;
+    return p.then(function (st) {
+      if (onOk) onOk();
+      S = st;
+      render();
+      if (okMsg) toast(okMsg, true);
+    }, function (e) {
+      if (e.status === 401) return sessionExpired();
+      toast(e.message);
+      if (btn) btn.disabled = false;
+    });
   }
 
   function renderAppearance() {
-    var el = $('appearance');
-    el.textContent = '';
-    el.append(sectionHead('palette', t('app.title'), t('app.desc')),
-      h('div', { class: 'set-row' }, h('span', { class: 'set-l' }, h('b', { text: t('theme.label') })),
-        segmented(t('theme.label'), THEMES.map(function (x) { return [x, t('theme.' + x)]; }), P.theme, function (v) {
-          setTheme(v);
-        })),
-      h('div', { class: 'set-row' },
-        h('span', { class: 'set-l' }, h('b', { text: t('privacy.hide') }), h('span', { class: 'hint', text: t('set.hide.hint') })),
-        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': P.hide ? 'true' : 'false', 'aria-label': t('privacy.hide'), onclick: togglePrivacy }, h('span', { class: 'knob' }))),
-      h('div', { class: 'set-row' },
-        h('span', { class: 'set-l' }, h('b', { text: t('set.lock') }), h('span', { class: 'hint', text: t('set.lock.hint') })),
-        segmented(t('set.lock'), [[0, t('set.off')], [5, t('set.min', { count: 5 })], [15, t('set.min', { count: 15 })], [60, t('set.hr', { count: 1 })]], P.lock, function (v) {
-          P.lock = v; setPref('lock', String(v)); lastActive = Date.now(); renderAppearance();
-        })));
+    setSection('set-appearance', t('settings.appearance'), t('settings.appearanceDesc'), [
+      setRow(t('settings.theme'), null,
+        segmented('set-theme-l', THEMES.map(function (x) { return [x, t('theme.' + x)]; }), SuiteTheme.value, setTheme),
+        { labelId: 'set-theme-l' }),
+      // Language names are endonyms and never translated.
+      setRow(t('lang.label'), null,
+        segmented('set-lang-l', [['en', 'English', 'en'], ['id', 'Bahasa Indonesia', 'id']], I18N.lang, function (v) { I18N.set(v); }),
+        { labelId: 'set-lang-l' }),
+      setRow(t('privacy.hide'), t('set.hide.hint'),
+        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': P.hide ? 'true' : 'false', 'aria-labelledby': 'set-hide-l', onclick: function () {
+          togglePrivacy();
+          var sw = document.querySelector('#set-appearance .switch'); if (sw) sw.focus();
+        } }, h('span', { class: 'knob' })),
+        { labelId: 'set-hide-l', layout: 'inline' })
+    ]);
   }
 
   function renderSettings() {
-    var el = $('settings');
-    el.textContent = '';
     var sel = h('select', { id: 'base-cur' }, S.currencies.map(function (c) { return h('option', { value: c, text: c }); }));
     sel.value = pendingBase || S.base;
     sel.addEventListener('change', function () {
@@ -923,101 +969,106 @@
       renderSettings();
       var c = $(pendingBase ? 'base-confirm' : 'base-cur'); if (c) c.focus();
     });
-    el.append(sectionHead('globe', t('cur.title'), t('cur.desc')),
-      h('div', { class: 'set-row' }, h('label', { for: 'base-cur', class: 'set-l' }, h('b', { text: t('cur.base') })), h('span', { class: 'select' }, sel)));
-    if (pendingBase) {
-      el.append(h('div', { class: 'confirm', role: 'alertdialog', 'aria-label': t('cur.confirmAria') },
-        icon('alert'),
-        h('p', {}, rich('cur.confirm', { code: h('strong', { text: pendingBase }) })),
-        h('div', { class: 'actions' },
-          h('button', { class: 'btn danger sm', id: 'base-confirm', type: 'button', onclick: function () {
-            var b = pendingBase; pendingBase = null;
-            mutate(api('PUT', 'api/settings', { base: b }), t('cur.set', { code: b }));
-          }, text: t('cur.switch', { code: pendingBase }) }),
-          h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingBase = null; renderSettings(); $('base-cur').focus(); }, text: t('cancel') }))));
-    }
+    var confirm = pendingBase ? setConfirm('base-confirm', rich('cur.confirm', { code: h('strong', { text: pendingBase }) }), t('cur.switch', { code: pendingBase }),
+      function (btn) {
+        var b = pendingBase;
+        setMutate(api('PUT', 'api/settings', { base: b }), t('cur.set', { code: b }), btn, function () { pendingBase = null; })
+          .then(function () { var c = $('base-cur'); if (c && !pendingBase) c.focus(); });
+      },
+      function () { pendingBase = null; renderSettings(); $('base-cur').focus(); }) : null;
+
     var used = {};
     S.accounts.concat(S.assets, S.liabilities).forEach(function (x) { if (x.currency !== S.base) used[x.currency] = 1; });
     var codes = Object.keys(used).sort();
-    if (!codes.length) {
-      el.append(h('p', { class: 'hint', text: t('cur.allIn', { base: S.base }) }));
-      return;
-    }
-    el.append(h('div', { class: 'rates' }, codes.map(function (c) {
+    var rates = codes.length ? h('div', { class: 'rates' }, codes.map(function (c) {
       var inp = h('input', { type: 'text', inputmode: 'decimal', id: 'rate-' + c, value: S.rates[c] ? String(S.rates[c]) : '', placeholder: t('rate.notSet'), autocomplete: 'off' });
       inp.addEventListener('change', function () {
         var raw = inp.value.trim();
-        if (raw === '') return mutate(api('DELETE', 'api/rates/' + c), t('rate.cleared'));
+        if (raw === '') return setMutate(api('DELETE', 'api/rates/' + c), t('rate.cleared'));
         var v = parseNum(raw);
         // Invalid input is reported instead of silently deleting the saved rate.
-        if (!(v > 0)) { banner(t('rate.invalid', { code: c })); inp.focus(); return; }
-        mutate(api('PUT', 'api/rates/' + c, { rate: v }), t('rate.saved'));
+        if (!(v > 0)) { toast(t('rate.invalid', { code: c })); inp.focus(); return; }
+        setMutate(api('PUT', 'api/rates/' + c, { rate: v }), t('rate.saved'));
       });
       return h('div', { class: 'rate' + (S.rates[c] ? '' : ' missing') },
         h('label', { for: 'rate-' + c, class: 'num' }, h('span', { class: 'ccy', text: c }), '1 ' + c + ' ='),
         h('span', { class: 'rate-in' }, inp, h('span', { class: 'suffix num', text: S.base })));
-    })));
+    })) : null;
+
+    setSection('set-currency', t('cur.title'), t('cur.desc'), [
+      setRow(t('cur.base'), null, h('span', { class: 'select' }, sel), { labelFor: 'base-cur', extra: confirm }),
+      setRow(t('cur.rates'), codes.length ? t('cur.ratesDesc', { base: S.base }) : t('cur.allIn', { base: S.base }), rates, { layout: 'block' })
+    ]);
   }
 
   function renderExport() {
-    var el = $('export');
-    el.textContent = '';
     var n = S.accounts.length + S.assets.length + S.liabilities.length;
     var file = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr', id: 'restore-file', tabindex: '-1' });
+    var restoreBtn = h('button', { class: 'btn ghost', type: 'button', id: 'restore-btn', onclick: function () { file.value = ''; file.click(); } }, icon('upload'), t('exp.restore'));
     file.addEventListener('change', function () {
       var f = file.files && file.files[0];
       if (!f) return;
-      if (f.size > 5 * 1024 * 1024) { banner(t('exp.tooLarge')); return; }
+      if (f.size > 5 * 1024 * 1024) { toast(t('exp.tooLarge')); return; }
       f.text().then(function (txt) {
         var j;
         try { j = JSON.parse(txt); } catch (e) { throw new Error(t('exp.notJson')); }
         if (!j || j.app !== 'balance-sheet' || !j.data) throw new Error(t('exp.notBackup'));
         var d = j.data;
         pendingImport = { body: j, name: f.name, count: (d.accounts || []).length + (d.assets || []).length + (d.liabilities || []).length, exported: j.exported };
-        banner('');
         renderExport();
         var b = $('import-confirm'); if (b) b.focus();
-      }).catch(function (e) { banner(e.message); });
+      }).catch(function (e) { toast(e.message); });
     });
-    el.append(sectionHead('file', t('exp.title'), t('exp.desc')),
-      h('p', { class: 'sub-l', text: t('exp.sheets') }),
-      h('div', { class: 'actions split' }, KIND_ORDER.map(function (k) {
+    var confirm = pendingImport ? setConfirm('import-confirm', rich('exp.confirm', {
+      cur: h('strong', { text: t('exp.records', { count: n }) }), inc: h('strong', { text: t('exp.records', { count: pendingImport.count }) }),
+      file: pendingImport.name, saved: pendingImport.exported ? t('exp.saved', { date: fmtDate(String(pendingImport.exported).slice(0, 10)) }) : '' }), t('exp.replace'),
+      function (btn) {
+        setMutate(api('POST', 'api/import', pendingImport.body), t('exp.restored'), btn, function () { pendingImport = null; })
+          .then(function () { var r = $('restore-btn'); if (r && !pendingImport) r.focus(); });
+      },
+      function () { pendingImport = null; renderExport(); var r = $('restore-btn'); if (r) r.focus(); }) : null;
+
+    setSection('set-data', t('settings.data'), t('exp.desc'), [
+      setRow(t('exp.sheets'), null, h('div', { class: 'set-actions' }, KIND_ORDER.map(function (k) {
         // CSV column headers follow the language; the data itself stays as stored.
         return h('a', { class: 'btn ghost', href: 'api/export/' + K[k].list + '.csv' + (I18N.lang === 'en' ? '' : '?lang=' + I18N.lang), download: true }, icon('download'), K[k].title);
-      })),
-      h('p', { class: 'sub-l', text: t('exp.full') }),
-      h('div', { class: 'actions split' },
-        h('a', { class: 'btn', href: 'api/export/backup.json', download: true }, icon('download'), t('exp.download')),
-        h('button', { class: 'btn ghost', type: 'button', onclick: function () { file.value = ''; file.click(); } }, icon('upload'), t('exp.restore')),
-        file));
-    if (pendingImport) {
-      el.append(h('div', { class: 'confirm', role: 'alertdialog', 'aria-label': t('exp.confirmAria') },
-        icon('alert'),
-        h('p', {}, rich('exp.confirm', {
-          cur: h('strong', { text: t('exp.records', { count: n }) }), inc: h('strong', { text: t('exp.records', { count: pendingImport.count }) }),
-          file: pendingImport.name, saved: pendingImport.exported ? t('exp.saved', { date: fmtDate(String(pendingImport.exported).slice(0, 10)) }) : '' })),
-        h('div', { class: 'actions' },
-          h('button', { class: 'btn danger sm', id: 'import-confirm', type: 'button', onclick: function (ev) {
-            var p = pendingImport; pendingImport = null; ev.currentTarget.disabled = true;
-            mutate(api('POST', 'api/import', p.body), t('exp.restored'));
-          }, text: t('exp.replace') }),
-          h('button', { class: 'btn ghost sm', type: 'button', onclick: function () { pendingImport = null; renderExport(); }, text: t('cancel') }))));
-    }
+      })), { layout: 'block' }),
+      setRow(t('exp.full'), null, [
+        h('div', { class: 'set-actions' },
+          h('a', { class: 'btn ghost', href: 'api/export/backup.json', download: true }, icon('download'), t('exp.download')),
+          restoreBtn),
+        file
+      ], { layout: 'block', extra: confirm })
+    ]);
+  }
+
+  function renderAbout() {
+    setSection('set-about', t('settings.about'), null, [
+      setRow(t('app.name'), t('settings.aboutDesc'), HUB ? h('a', { class: 'btn ghost', href: HUB }, icon('grid'), t('hub')) : null)
+    ]);
+  }
+
+  function renderAutoLock() {
+    var row = $('set-autolock');
+    if (!row) return;
+    row.replaceWith(setRow(t('set.lock'), t('set.lock.hint'),
+      segmented('set-lock-l', [[0, t('set.off')], [5, t('set.min', { count: 5 })], [15, t('set.min', { count: 15 })], [60, t('set.hr', { count: 1 })]], P.lock, function (v) {
+        P.lock = v; setPref('lock', String(v)); lastActive = Date.now(); renderAutoLock();
+      }), { labelId: 'set-lock-l', id: 'set-autolock' }));
   }
 
   // Rendered once per app load so typing is not wiped when other data changes.
   function renderSecurity() {
-    var el = $('security');
-    var cur = pinInput('pw-cur', 'current-password', 200);
-    var nxt = pinInput('pw-new', 'new-password', 6);
-    var nxt2 = pinInput('pw-new2', 'new-password', 6);
-    var err = h('p', { class: 'warnline', 'aria-live': 'polite' });
+    var cur = pinInput('pw-cur', 'current-password', 200, true);
+    var nxt = pinInput('pw-new', 'new-password', 6, true);
+    var nxt2 = pinInput('pw-new2', 'new-password', 6, true);
+    var err = h('p', { class: 'set-error', role: 'alert' });
     var btn = h('button', { class: 'btn primary', type: 'submit', text: t('sec.change') });
-    var form = h('form', { class: 'pin-form', novalidate: true },
-      field(t('sec.current'), 'pw-cur', cur),
+    var form = h('form', { class: 'set-form', novalidate: true },
+      field(t('sec.current'), 'pw-cur', cur, 'set-form-full'),
       field(t('pin.new'), 'pw-new', nxt),
       field(t('sec.confirmNew'), 'pw-new2', nxt2),
-      err, h('div', { class: 'actions' }, btn));
+      err, h('div', { class: 'set-form-actions' }, btn));
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
       err.textContent = '';
@@ -1034,25 +1085,30 @@
         err.textContent = e.message; btn.disabled = false;
       });
     });
-    var dev = h('div', { class: 'set-row', id: 'devices' });
-    el.append(sectionHead('lock', t('sec.title'), t('sec.desc')), form, dev);
+    setSection('set-security', t('settings.security'), t('sec.desc'), [
+      setRow(t('sec.change'), null, form, { layout: 'block' }),
+      h('div', { class: 'set-row', id: 'set-autolock' }),
+      setRow(t('dev.title'), null, null, { icon: 'devices', id: 'devices' }),
+      setRow(t('settings.lockNow'), t('settings.lockNowDesc'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: function () { signOut(''); } }, icon('lock'), t('settings.lockNow')))
+    ]);
+    renderAutoLock();
     loadDevices();
   }
   function loadDevices() {
-    var el = $('devices');
-    if (!el) return;
+    if (!$('devices')) return;
     api('GET', 'api/me').then(function (me) {
-      el.textContent = '';
+      var el = $('devices');
+      if (!el) return;
       var n = me.otherSessions || 0;
-      var b = h('button', { class: 'btn ghost sm', type: 'button', disabled: !n, text: t('dev.signOutOthers') });
+      var b = h('button', { class: 'btn ghost', type: 'button', disabled: !n, text: t('dev.signOutOthers') });
       b.addEventListener('click', function () {
         b.disabled = true;
         api('POST', 'api/auth/logout-others', {}).then(function (r) {
           toast(t('dev.signedOut', { count: r.signedOut }), true); loadDevices();
-        }, function (e) { if (e.status === 401) return sessionExpired(); banner(e.message); b.disabled = false; });
+        }, function (e) { if (e.status === 401) return sessionExpired(); toast(e.message); b.disabled = false; });
       });
-      el.append(h('span', { class: 'set-l' }, h('b', {}, icon('devices'), t('dev.title')),
-        h('span', { class: 'hint', text: n ? t('dev.count', { count: n }) : t('dev.none') })), b);
+      el.replaceWith(setRow(t('dev.title'), n ? t('dev.count', { count: n }) : t('dev.none'), b, { icon: 'devices', id: 'devices' }));
     }, function (e) { if (e.status === 401) sessionExpired(); });
   }
 

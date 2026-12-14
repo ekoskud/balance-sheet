@@ -286,7 +286,6 @@ kbd {
 .linkbtn { background: none; border: 0; padding: 0; color: var(--acct); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .actions .grow { flex: 1; }
-.actions.split > .btn { flex: 1 1 170px; }
 
 /* Icon chips */
 .chip-ic {
@@ -530,34 +529,7 @@ kbd {
 .empty h3 { font-size: 17px; font-weight: 650; margin-top: 6px; }
 .empty p { max-width: 46ch; color: var(--muted); margin-bottom: 8px; }
 
-/* Settings */
-.settings-view { max-width: 780px; width: 100%; }
-.section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
-.sec-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 4px; }
-.sec-head h2 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
-.sec-head .hint { margin-top: 2px; }
-.sub-l { font-size: 12px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); margin-top: 4px; }
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
-.set-l { display: flex; flex-direction: column; gap: 2px; margin: 0; min-width: 0; flex: 1 1 220px; }
-.set-l b { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: var(--ink); }
-.set-l b .ic { width: 16px; height: 16px; color: var(--muted); }
-.set-l .hint { font-size: 13px; font-weight: 400; }
-.set-row .select { width: 140px; }
-.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); flex-wrap: wrap; }
-.seg button { border: 0; background: transparent; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); transition: background 0.15s, color 0.15s; }
-.seg button:hover { color: var(--ink); }
-.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm), 0 0 0 1px var(--line); }
-.switch { position: relative; width: 46px; height: 28px; flex: none; border-radius: 999px; border: 0; padding: 0; background: var(--line-2); transition: background 0.2s; }
-.switch .knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.2s var(--ease); }
-.switch[aria-checked="true"] { background: var(--acct); }
-.switch[aria-checked="true"] .knob { transform: translateX(18px); }
-.confirm {
-  display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: start;
-  padding: 14px 16px; border-radius: 14px; background: var(--warn-soft); color: var(--warn); font-size: 14px;
-  border: 1px solid color-mix(in srgb, var(--warn) 25%, transparent);
-}
-.confirm p { color: var(--ink-2); }
-.confirm .actions { grid-column: 2; }
+/* Settings (the page itself is styled by .settings in shared.css) */
 .rates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
 .rate { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 14px; border: 1px solid var(--line); }
 .rate.missing { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
@@ -566,9 +538,6 @@ kbd {
 .rate-in { position: relative; flex: 1; max-width: 190px; }
 .rate-in input[type="text"] { padding-right: 52px; text-align: right; }
 .rate-in .suffix { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 650; color: var(--faint); pointer-events: none; }
-.pin-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.pin-form .warnline, .pin-form .actions { grid-column: 1 / -1; }
-@media (max-width: 620px) { .pin-form { grid-template-columns: 1fr; } }
 
 /* Forms */
 .field { display: flex; flex-direction: column; min-width: 0; }
@@ -661,7 +630,7 @@ input.pin::placeholder { letter-spacing: 0.3em; }
   .searchbox kbd { display: none; }
   .row { padding: 13px 18px; }
   .group-head { padding: 16px 18px 6px; }
-  .card, .section { padding: 18px; }
+  .card { padding: 18px; }
   .auth-card { padding: 28px 22px 24px; }
   .hero { border-radius: 20px; }
 }
