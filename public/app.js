@@ -122,7 +122,7 @@
     , sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
     moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
     monitor: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
-    grid: 'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z'
+    grid: 'M5.5 4h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5zM15 4h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5zM5.5 13.5h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5zM15 13.5h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5z'
   };
   function icon(name, cls) {
     var s = svg('svg', { viewBox: '0 0 24 24', class: 'ic' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true', focusable: 'false' });
@@ -141,7 +141,7 @@
   function toast(msg, ok) {
     var old = document.querySelector('.toast');
     if (old) old.remove();
-    var t = h('div', { class: 'toast' + (ok ? ' ok' : ''), role: 'status' }, icon(ok ? 'check' : 'alert'), h('span', { text: msg }));
+    var t = h('div', { class: 'toast' + (ok ? ' ok' : ' err'), role: ok ? 'status' : 'alert' }, icon(ok ? 'check' : 'alert'), h('span', { text: msg }));
     document.body.appendChild(t);
     setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 250); }, 3000);
   }
@@ -239,9 +239,10 @@
 
   /* ---------- boot & auth ---------- */
   // Optional link back to the dashboard this app is served from (HUB_URL on the server).
+  // Same markup in every suite app: labelled pill on wide screens, icon-only button on phones (see shared.css).
   var HUB = null;
-  function hubBtn() {
-    return HUB ? h('a', { class: 'iconbtn hub-btn', href: HUB, title: 'Dashboard', 'aria-label': 'Back to dashboard' }, icon('grid')) : null;
+  function hubLink() {
+    return HUB ? h('a', { class: 'iconbtn hublink', href: HUB, title: 'Dashboard', 'aria-label': 'Dashboard' }, icon('grid'), h('span', { class: 'hublink-l', text: 'Dashboard' })) : null;
   }
   function loadState() { return api('GET', 'api/state').then(function (st) { S = st; }); }
   function boot() {
@@ -266,7 +267,7 @@
       h('main', { class: 'auth-pane' },
         h('div', { class: 'auth-top' },
           h('div', { class: 'brand' }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
-          h('div', { class: 'auth-tools' }, hubBtn(), themeBtn())),
+          h('div', { class: 'auth-tools' }, hubLink(), themeBtn())),
         card,
         h('p', { class: 'auth-foot' }, icon('lock'), 'Your data stays on your own server.'))));
     return card;
@@ -389,7 +390,7 @@
         h('a', { class: 'brand', href: '#overview', 'aria-label': 'Balance Sheet, overview' }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
         h('nav', { class: 'navlist', id: 'nav', 'aria-label': 'Pages' }),
         h('div', { class: 'tools' },
-          hubBtn(),
+          hubLink(),
           themeBtn(),
           privacyBtn(),
           h('button', { class: 'iconbtn', type: 'button', onclick: function () { signOut(''); }, title: 'Lock', 'aria-label': 'Lock and sign out' }, icon('lock')))),

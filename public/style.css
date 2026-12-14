@@ -484,7 +484,7 @@ kbd {
 .group-head h3 { font-size: 12px; font-weight: 650; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .gh-r { display: inline-flex; gap: 10px; align-items: baseline; font-size: 13px; color: var(--muted); }
 .gh-r .num { color: var(--ink-2); font-weight: 600; }
-.share { font-size: 12px; font-weight: 600; color: var(--faint); }
+.share { font-size: 12px; font-weight: 600; color: var(--muted); }
 
 .row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 2px; align-items: center;
