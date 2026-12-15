@@ -190,7 +190,7 @@
 
     'app.title': 'Appearance & privacy',
     'app.desc': 'Stored on this device only.',
-    'set.hide.hint': 'Mask every number, handy in public. Also on the eye button.',
+    'set.hide.hint': 'Mask every amount, handy in public. Applies to every NyuciYuk app. Also on the eye button.',
     'set.lock': 'Auto-lock',
     'set.lock.hint': 'Sign out after a period without activity.',
     'set.off': 'Off',
@@ -472,7 +472,7 @@
 
     'app.title': 'Tampilan & privasi',
     'app.desc': 'Hanya disimpan di perangkat ini.',
-    'set.hide.hint': 'Samarkan semua angka, berguna di tempat umum. Bisa juga lewat tombol mata.',
+    'set.hide.hint': 'Samarkan semua nominal, berguna di tempat umum. Berlaku di semua aplikasi NyuciYuk. Bisa juga lewat tombol mata.',
     'set.lock': 'Kunci otomatis',
     'set.lock.hint': 'Keluar otomatis setelah beberapa saat tanpa aktivitas.',
     'set.off': 'Mati',

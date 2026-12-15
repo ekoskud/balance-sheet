@@ -13,7 +13,7 @@ A small self-hosted web app to record the **current balance of each bank account
 - CSV export of every list, plus a full JSON backup you can restore on this or another server
 - Automatic daily SQLite backups on the server
 - English and Indonesian interface
-- Privacy mode that hides every amount, light / dark / system theme, and optional auto-lock after inactivity
+- Privacy mode that hides every amount (eye button or Settings, shared with the other suite apps), light / dark / system theme, and optional auto-lock after inactivity
 - Keyboard shortcuts on list pages: `n` adds a record, `/` searches
 - No third-party requests: no CDN, no analytics, self-hosted fonts
 
@@ -88,6 +88,10 @@ Without HTTPS, PINs and sessions travel unencrypted, so use plain http only on a
 
 The interface is available in English (default) and Indonesian. The **EN / ID** button in the sidebar and on the sign-in screen switches it. The choice is stored in the browser under the `suite-lang` key, shared by every Ledger Suite app on the same origin and synced across open tabs; it is never guessed from the browser language. CSV headers follow the interface language. Wording follows [docs/i18n-glossary.md](docs/i18n-glossary.md).
 
+## Hide amounts
+
+The eye button in the sidebar and the switch in Settings → Appearance mask every amount on screen. The choice is stored in the browser under the `suite-hide` key (`1` / `0`), shared by every suite app on the same origin and synced across open tabs; the old `bs.hide` setting is carried over once. Percentages, counts, dates, the values in edit forms, exports and backups are not masked.
+
 ## Backup and restore
 
 - **From the app:** Settings → Data & backup → **Download backup** saves one JSON file with all your records, exchange rates, base currency and trend history. It never contains your PIN. **Restore from backup** in the same place checks the whole file first, then replaces everything; you stay signed in and your PIN does not change. Files can be up to 20 MB.
@@ -122,14 +126,14 @@ npm ci
 npm test                   # API tests against an in-memory database
 ```
 
-The tests cover sign-in and PIN lockout, data isolation between users, validation, rates and snapshots, CSV export, rate limiting, and backup/restore.
+The tests cover sign-in and PIN lockout, data isolation between users, validation, rates and snapshots, CSV export, rate limiting, backup/restore, and the shared hide-amounts setting.
 
 [GitHub Actions](.github/workflows/ci.yml) runs on every push and pull request to `main`: a syntax check of every JavaScript file (`node --check`), the tests on the Node.js version in [`.nvmrc`](.nvmrc), and a Docker build for `linux/amd64` and `linux/arm64` (not pushed). [Dependabot](.github/dependabot.yml) proposes weekly npm, Docker and GitHub Actions updates.
 
 ### How it works
 
 - `server.js` starts the server; `app.js` holds the API; `db.js` holds the schema and migrations; `backup.js` and `restore.js` handle backups.
-- `public/` is the browser app (vanilla JavaScript, no build step); `public/strings.js` holds the English and Indonesian texts.
+- `public/` is the browser app (vanilla JavaScript, no build step); `public/strings.js` holds the English and Indonesian texts. `theme.js`, `privacy.js` and `i18n.js` hold the settings shared with the other suite apps.
 - Amounts are stored as whole minor units (cents, or whole rupiah/yen/won) so sums do not drift.
 - The trend line stores one snapshot per day of your totals in your base currency. It starts once you have saved on two different days.
 - Changing the base currency clears exchange rates and the trend, because old numbers would no longer match.

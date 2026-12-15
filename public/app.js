@@ -4,7 +4,6 @@
   var STALE_DAYS = 45;
   var HIGH_RATE = 15;
   var NODEC = { IDR: 1, JPY: 1, KRW: 1 };
-  var MASK = '••••••';
 
   var S = null;
   var opener = null;
@@ -61,7 +60,7 @@
   /* ---------- preferences (stored on this device only) ---------- */
   function pref(k, d) { try { var v = localStorage.getItem('bs.' + k); return v == null ? d : v; } catch (e) { return d; } }
   function setPref(k, v) { try { localStorage.setItem('bs.' + k, v); } catch (e) {} }
-  var P = { hide: pref('hide', '0') === '1', lock: Number(pref('lock', '0')) || 0 };
+  var P = { lock: Number(pref('lock', '0')) || 0 };
   // Theme is a suite-wide setting (theme.js, localStorage "suite-theme"), applied before first paint and synced across tabs/apps.
   var THEMES = SuiteTheme.list;
   function setTheme(v) { SuiteTheme.set(v); }
@@ -189,13 +188,13 @@
     return parseFloat(t);
   }
   function fmt(n, cur, force) {
-    if (P.hide && !force) return MASK;
+    if (SuitePrivacy.hidden && !force) return SuitePrivacy.MASK;
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: NODEC[cur] ? 0 : 2, minimumFractionDigits: NODEC[cur] ? 0 : 2 }).format(n);
     } catch (e) { return cur + ' ' + n; }
   }
   function fmtShort(n, cur) {
-    if (P.hide) return MASK;
+    if (SuitePrivacy.hidden) return SuitePrivacy.MASK;
     try {
       return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }).format(n);
     } catch (e) { return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n); }
@@ -403,9 +402,9 @@
     closeEditor(true);
     root.textContent = '';
     var privacyBtn = function () {
-      return h('button', { class: 'iconbtn privacy-btn', type: 'button', onclick: togglePrivacy, 'aria-pressed': P.hide ? 'true' : 'false', title: t(P.hide ? 'privacy.show' : 'privacy.hide'), 'aria-label': t('privacy.hide') }, icon(P.hide ? 'eyeoff' : 'eye'));
+      return h('button', { class: 'iconbtn privacy-btn', type: 'button', onclick: SuitePrivacy.toggle, 'aria-pressed': SuitePrivacy.hidden ? 'true' : 'false', title: t(SuitePrivacy.hidden ? 'privacy.show' : 'privacy.hide'), 'aria-label': t('privacy.hide') }, icon(SuitePrivacy.hidden ? 'eyeoff' : 'eye'));
     };
-    root.append(h('div', { class: 'shell' + (P.hide ? ' is-private' : '') },
+    root.append(h('div', { class: 'shell' + (SuitePrivacy.hidden ? ' is-private' : '') },
       h('aside', { class: 'side' },
         h('a', { class: 'brand', href: '#overview', 'aria-label': t('brand.aria') }, mark(), h('span', { class: 'wordmark' }, 'Balance', h('em', { text: 'Sheet' }))),
         h('nav', { class: 'navlist', id: 'nav', 'aria-label': t('nav.aria') }),
@@ -438,19 +437,38 @@
     render();
   }
 
-  function togglePrivacy() {
-    P.hide = !P.hide;
-    setPref('hide', P.hide ? '1' : '0');
-    document.querySelectorAll('.privacy-btn').forEach(function (b) {
-      b.setAttribute('aria-pressed', P.hide ? 'true' : 'false');
-      b.title = t(P.hide ? 'privacy.show' : 'privacy.hide');
-      b.textContent = '';
-      b.append(icon(P.hide ? 'eyeoff' : 'eye'));
-    });
-    var sh = document.querySelector('.shell');
-    if (sh) sh.classList.toggle('is-private', P.hide);
-    render();
+  // Hide amounts is a suite-wide setting (privacy.js, localStorage "suite-hide"), synced across tabs/apps.
+  // Only the parts that show amounts are redrawn, so a change from another tab never touches an open editor, the search
+  // box or unsaved settings. The redraw keeps the same controls in the same order, so focus and the editor's opener
+  // are found again by position.
+  function controlsIn(box) { return [].slice.call(box.querySelectorAll('button, a')); }
+  function placeOf(el) {
+    var box = el && el.closest && el.closest('#summary, #ov-note, #cards, #insights, [id^="h-"], [id^="body-"], #set-appearance');
+    return box ? { id: box.id, i: controlsIn(box).indexOf(el) } : null;
   }
+  function atPlace(p) { return controlsIn($(p.id))[p.i] || null; }
+  SuitePrivacy.onChange(function (hidden) {
+    if (!S || !$('nav')) return;
+    var focused = placeOf(document.activeElement), from = placeOf(opener);
+    document.querySelectorAll('.privacy-btn').forEach(function (b) {
+      b.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+      b.title = t(hidden ? 'privacy.show' : 'privacy.hide');
+      b.textContent = '';
+      b.append(icon(hidden ? 'eyeoff' : 'eye'));
+    });
+    document.querySelector('.shell').classList.toggle('is-private', hidden);
+    renderSummary(); renderCards(); renderInsights();
+    KIND_ORDER.forEach(function (kind) { renderHead(kind); renderBody(kind); });
+    renderAppearance();
+    if (route() === 'overview') drawChart($('chart'));
+    if (from) opener = atPlace(from);
+    var f = focused && atPlace(focused);
+    if (f) f.focus({ preventScroll: true });
+  });
+  // A page restored from the back/forward cache missed the storage events sent while it was frozen: check again.
+  window.addEventListener('pageshow', function (e) {
+    if (e.persisted) window.dispatchEvent(new StorageEvent('storage', { key: 'suite-hide' }));
+  });
 
   function banner(msg) {
     var el = $('banner');
@@ -547,8 +565,8 @@
     if (H.length >= 2) {
       var first = histNet(H[0]), d = tt.net - first;
       delta = h('p', { class: 'delta ' + (d >= 0 ? 'up' : 'dn') }, icon(d >= 0 ? 'up' : 'down'),
-        h('span', { class: 'num', text: P.hide ? MASK : (d >= 0 ? '+' : '') + fmt(d, S.base) }),
-        first && !P.hide ? h('span', { class: 'pc', text: '(' + (d >= 0 ? '+' : '') + pct(d / Math.abs(first)) + ')' }) : null,
+        h('span', { class: 'num', text: (d >= 0 && !SuitePrivacy.hidden ? '+' : '') + fmt(d, S.base) }),
+        first && !SuitePrivacy.hidden ? h('span', { class: 'pc', text: '(' + (d >= 0 ? '+' : '') + pct(d / Math.abs(first)) + ')' }) : null,
         h('span', { class: 'since', text: t('ov.since', { date: fmtDate(H[0].d) }) }));
     } else {
       delta = h('p', { class: 'delta flat' }, h('span', { class: 'since', text: t(S.history.length >= 2 ? 'ov.notEnoughRange' : 'ov.needTwoDays') }));
@@ -807,13 +825,11 @@
         h('span', { class: 'm' + (stale ? ' stale' : '') }, stale ? icon('alert') : null, midB)),
       h('span', { class: 'amt' },
         h('span', { class: 'num' + (v < 0 ? ' neg' : '') + (kind === 'debt' ? ' owe' : ''), text: fmt(v, x.currency) }),
-        x.currency !== S.base ? h('span', { class: 'eq num', text: b == null ? t('row.noRate') : '≈ ' + fmt(b, S.base) }) : null));
+        x.currency !== S.base ? h('span', { class: 'eq num', text: b == null ? t('row.noRate') : (SuitePrivacy.hidden ? '' : '≈ ') + fmt(b, S.base) }) : null));
   }
 
-  function renderPanel(kind) {
-    var k = K[kind], el = $('p-' + kind), list = S[k.list], st = view[kind];
-    el.textContent = '';
-    var total = sumOf(list, k.vkey);
+  function renderHead(kind) {
+    var k = K[kind], list = S[k.list], total = sumOf(list, k.vkey);
     // Page header matches the companion app: summary line, title, primary action.
     var head = $('h-' + kind);
     head.textContent = '';
@@ -822,6 +838,11 @@
         h('h1', { text: k.title })),
       h('div', { class: 'head-actions' },
         h('button', { class: 'btn primary', type: 'button', title: t('shortcut', { label: k.add }), onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), k.add)));
+  }
+  function renderPanel(kind) {
+    var k = K[kind], el = $('p-' + kind), list = S[k.list], st = view[kind];
+    el.textContent = '';
+    renderHead(kind);
     if (!list.length) {
       el.append(h('div', { class: 'empty' },
         h('span', { class: 'chip-ic lg ' + k.cls }, icon(k.icon)),
@@ -953,10 +974,7 @@
         segmented('set-lang-l', [['en', 'English', 'en'], ['id', 'Bahasa Indonesia', 'id']], I18N.lang, function (v) { I18N.set(v); }),
         { labelId: 'set-lang-l' }),
       setRow(t('privacy.hide'), t('set.hide.hint'),
-        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': P.hide ? 'true' : 'false', 'aria-labelledby': 'set-hide-l', onclick: function () {
-          togglePrivacy();
-          var sw = document.querySelector('#set-appearance .switch'); if (sw) sw.focus();
-        } }, h('span', { class: 'knob' })),
+        h('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': SuitePrivacy.hidden ? 'true' : 'false', 'aria-labelledby': 'set-hide-l', onclick: SuitePrivacy.toggle }, h('span', { class: 'knob' })),
         { labelId: 'set-hide-l', layout: 'inline' })
     ]);
   }
