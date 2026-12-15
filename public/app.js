@@ -135,6 +135,7 @@
     , sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
     moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
     monitor: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
+    sort: 'M7 4.5v15M3.5 16 7 19.5l3.5-3.5M17 19.5v-15M13.5 8 17 4.5 20.5 8',
     grid: 'M5.5 4h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5zM15 4h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5zM5.5 13.5h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5zM15 13.5h3.5a1.5 1.5 0 0 1 1.5 1.5v3.5a1.5 1.5 0 0 1-1.5 1.5h-3.5a1.5 1.5 0 0 1-1.5-1.5v-3.5a1.5 1.5 0 0 1 1.5-1.5z'
   };
   function icon(name, cls) {
@@ -422,9 +423,9 @@
           h('p', { class: 'notice-bar', id: 'ov-note', role: 'status', hidden: true }),
           h('div', { class: 'cards', id: 'cards' }),
           h('div', { class: 'insights', id: 'insights' })),
-        h('div', { class: 'view', id: 'v-accounts', hidden: true }, h('header', { class: 'pagehead', id: 'h-account' }), h('section', { class: 'panel', id: 'p-account' })),
-        h('div', { class: 'view', id: 'v-assets', hidden: true }, h('header', { class: 'pagehead', id: 'h-asset' }), h('section', { class: 'panel', id: 'p-asset' })),
-        h('div', { class: 'view', id: 'v-debts', hidden: true }, h('header', { class: 'pagehead', id: 'h-debt' }), h('section', { class: 'panel', id: 'p-debt' })),
+        h('div', { class: 'view', id: 'v-accounts', hidden: true }, h('header', { class: 'pagehead solo', id: 'h-account' }), h('div', { class: 'totcard k-a', id: 't-account' }), h('section', { class: 'panel k-a', id: 'p-account' })),
+        h('div', { class: 'view', id: 'v-assets', hidden: true }, h('header', { class: 'pagehead solo', id: 'h-asset' }), h('div', { class: 'totcard k-s', id: 't-asset' }), h('section', { class: 'panel k-s', id: 'p-asset' })),
+        h('div', { class: 'view', id: 'v-debts', hidden: true }, h('header', { class: 'pagehead solo', id: 'h-debt' }), h('div', { class: 'totcard k-d', id: 't-debt' }), h('section', { class: 'panel k-d', id: 'p-debt' })),
         h('div', { class: 'view', id: 'v-settings', hidden: true },
           h('header', { class: 'pagehead' }, h('div', {}, h('p', { class: 'sub', text: t('settings.sub') }), h('h1', { text: t('nav.settings') }))),
           h('div', { class: 'settings' }, ['set-appearance', 'set-currency', 'set-security', 'set-data', 'set-about'].map(function (id) {
@@ -508,6 +509,10 @@
     render();
     window.scrollTo(0, 0);
   });
+  // Phone layout: same breakpoint as the bottom navigation in shared.css. Most of it is CSS (end of app.css);
+  // the overview cards are built differently. An open editor is left alone.
+  var phoneMq = window.matchMedia('(max-width: 899px)');
+  phoneMq.addEventListener('change', function () { if (S && $('nav')) renderCards(); });
   var rz = null;
   window.addEventListener('resize', function () {
     clearTimeout(rz);
@@ -615,6 +620,7 @@
   function renderCards() {
     var el = $('cards');
     el.textContent = '';
+    el.classList.toggle('compact', phoneMq.matches);
     var tt = totals();
     el.append(
       overviewCard('account', tt.a, function () {
@@ -634,6 +640,14 @@
   }
   function overviewCard(kind, total, info) {
     var k = K[kind], list = S[k.list], meta = info();
+    if (phoneMq.matches) {
+      return h('a', { class: 'ovrow ' + k.cls, href: '#' + k.route },
+        h('span', { class: 'chip-ic' }, icon(k.icon)),
+        h('span', { class: 'ov-main' },
+          h('span', { class: 'ov-l' }, h('span', { class: 'ov-t', text: navLabel(ROUTES.filter(function (x) { return x.kind === kind; })[0]) }), h('span', { class: 'ov-v num', text: fmt(total, S.base) })),
+          h('span', { class: 'ov-s', text: meta[0] }),
+          meta[1] ? h('span', { class: 'ov-s warn' }, icon('alert'), meta[1]) : null));
+    }
     var top = sortList(kind, list, 'val').slice(0, 3);
     return h('article', { class: 'card ' + k.cls },
       h('div', { class: 'card-head' },
@@ -809,9 +823,12 @@
       midA = x.interest != null ? t('row.perYear', { rate: fmtRate(x.interest) }) : null;
       midB = a.text;
     }
-    var narrow = [sub, midA, midB].filter(Boolean).join(' · ');
     var hot = kind === 'debt' && x.interest != null && x.interest >= HIGH_RATE;
-    return h('button', { class: 'row', type: 'button', 'aria-label': kind === 'account' ? t('row.editAt', { title: title, bank: x.bank }) : t('row.edit', { title: title }), onclick: function (ev) { openEditor(kind, x, ev.currentTarget); } },
+    var narrow = h('span', {});
+    [sub, midA, midB].filter(Boolean).forEach(function (part, i) {
+      add(narrow, [i ? ' · ' : null, hot && part === midA ? h('span', { class: 'hot', text: part }) : part]);
+    });
+    return h('button', { class: 'row' + (x.currency !== S.base ? ' fx' : ''), type: 'button', 'aria-label': kind === 'account' ? t('row.editAt', { title: title, bank: x.bank }) : t('row.edit', { title: title }), onclick: function (ev) { openEditor(kind, x, ev.currentTarget); } },
       h('span', { class: 'main' },
         h('span', { class: 't', text: title }),
         sub ? h('span', { class: 'm wide', text: sub }) : null,
@@ -830,10 +847,32 @@
     var head = $('h-' + kind);
     head.textContent = '';
     head.append(h('div', {},
-        h('p', { class: 'sub' }, rich('panel.total', { summary: phSub(kind, list), amount: h('span', { class: 'num', text: fmt(total, S.base) }) })),
+        h('p', { class: 'sub wide' }, rich('panel.total', { summary: phSub(kind, list), amount: h('span', { class: 'num', text: fmt(total, S.base) }) })),
+        h('p', { class: 'sub narrow', text: phSub(kind, list) }),
         h('h1', { text: k.title })),
       h('div', { class: 'head-actions' },
-        h('button', { class: 'btn primary', type: 'button', title: t('shortcut', { label: k.add }), onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), k.add)));
+        h('button', { class: 'btn primary', type: 'button', title: t('shortcut', { label: k.add }), onclick: function (ev) { openEditor(kind, null, ev.currentTarget); } }, icon('plus'), h('span', { class: 'btn-l', text: k.add }))));
+    renderTotal(kind, total);
+  }
+  // Groups of a list with their totals in the base currency, largest first.
+  function groupsOf(kind, list) {
+    var k = K[kind], groups = {};
+    list.forEach(function (x) { var g = k.group(x); (groups[g] = groups[g] || []).push(x); });
+    return Object.keys(groups).map(function (g) { var miss = {}; return { g: g, items: groups[g], t: sumOf(groups[g], k.vkey, miss), miss: Object.keys(miss).length }; })
+      .sort(function (p, q) { return q.t - p.t; });
+  }
+  // Shade of the n-th largest group: the same color marks it in the bar and in its heading.
+  function shade(el, i) { el.style.setProperty('--mix', Math.max(22, 100 - i * 20) + '%'); return el; }
+  // Phones only: the total gets its own card, with a bar that shows how it is split over the groups.
+  function renderTotal(kind, total) {
+    var k = K[kind], el = $('t-' + kind), list = S[k.list];
+    el.textContent = '';
+    el.hidden = !list.length;
+    var parts = groupsOf(kind, list).filter(function (g) { return g.t > 0; }), sum = parts.reduce(function (n, g) { return n + g.t; }, 0);
+    add(el, [h('span', { class: 'eyebrow', text: t('panel.totalIn', { base: S.base }) }), h('span', { class: 'tot-v num', text: fmt(total, S.base) }),
+      parts.length > 1 ? h('span', { class: 'tot-bar', 'aria-hidden': 'true' }, parts.map(function (g, i) {
+        var s = shade(h('span', {}), i); s.style.width = g.t / sum * 100 + '%'; return s;
+      })) : null]);
   }
   function renderPanel(kind) {
     var k = K[kind], el = $('p-' + kind), list = S[k.list], st = view[kind];
@@ -848,13 +887,13 @@
     }
     var sel = h('select', { id: 'sort-' + kind, 'aria-label': t('list.sort') }, k.sorts.map(function (o) { return h('option', { value: o, text: t('kind.' + kind + '.sort.' + o) }); }));
     sel.value = st.sort;
-    sel.addEventListener('change', function () { st.sort = sel.value; renderBody(kind); });
+    sel.addEventListener('change', function () { st.sort = sel.value; $('sortbox-' + kind).classList.toggle('on', st.sort !== 'group'); renderBody(kind); });
     var qIn = h('input', { type: 'search', id: 'q-' + kind, placeholder: t('kind.' + kind + '.search'), 'aria-label': t('kind.' + kind + '.search'), value: st.q, autocomplete: 'off', spellcheck: 'false' });
     qIn.addEventListener('input', function () { st.q = qIn.value.trim(); renderBody(kind); });
     qIn.addEventListener('keydown', function (e) { if (e.key === 'Escape' && qIn.value) { e.stopPropagation(); qIn.value = ''; st.q = ''; renderBody(kind); } });
     el.append(h('div', { class: 'listbar' },
       h('label', { class: 'searchbox' }, icon('search'), qIn, h('kbd', { text: '/' })),
-      list.length > 1 ? h('label', { class: 'select' }, h('span', { class: 'sr', text: t('list.sort') }), sel) : null));
+      list.length > 1 ? h('label', { class: 'select' + (st.sort === 'group' ? '' : ' on'), id: 'sortbox-' + kind }, icon('sort'), h('span', { class: 'sr', text: t('list.sort') }), sel) : null));
     el.append(h('div', { class: 'ledger', id: 'body-' + kind }));
     renderBody(kind);
   }
@@ -882,20 +921,18 @@
       h('span', { text: k.one }), h('span', { text: t(kind === 'asset' ? 'col.acquired' : kind === 'debt' ? 'col.interestUpdated' : 'col.lastUpdated') }),
       h('span', { text: t(kind === 'asset' ? 'col.estValue' : kind === 'debt' ? 'col.owed' : 'col.balance') })));
     if (st.sort !== 'group' || st.q) {
-      sortList(kind, list, st.sort === 'group' ? 'val' : st.sort).forEach(function (x) { body.append(rowFor(kind, x)); });
+      var by = st.sort === 'group' ? 'val' : st.sort;
+      body.append(h('div', { class: 'grp' },
+        h('div', { class: 'group-head flat' }, h('h3', { text: t('kind.' + kind + '.sort.' + by) }), h('span', { class: 'gh-r', text: t('panel.entries', { count: list.length }) })),
+        sortList(kind, list, by).map(function (x) { return rowFor(kind, x); })));
       return;
     }
-    var groups = {};
-    list.forEach(function (x) { var g = k.group(x); (groups[g] = groups[g] || []).push(x); });
-    Object.keys(groups).map(function (g) { var miss = {}; return { g: g, t: sumOf(groups[g], k.vkey, miss), miss: Object.keys(miss).length }; })
-      .sort(function (p, q) { return q.t - p.t; })
-      .forEach(function (o) {
-        var items = groups[o.g];
-        body.append(h('div', { class: 'group-head' }, h('h3', { text: o.g }),
-          h('span', { class: 'gh-r' }, total > 0 && o.t > 0 ? h('span', { class: 'share', text: pct(o.t / total) }) : null,
-            (items.length > 1 || items[0].currency !== S.base) ? h('span', { class: 'num', text: o.miss && !o.t ? t('row.noRate') : fmt(o.t, S.base) }) : null)));
-        sortList(kind, items, 'val').forEach(function (x) { body.append(rowFor(kind, x, true)); });
-      });
+    groupsOf(kind, list).forEach(function (o, i) {
+      body.append(h('div', { class: 'grp' }, shade(h('div', { class: 'group-head' }, h('h3', { text: o.g }),
+        h('span', { class: 'gh-r' }, total > 0 && o.t > 0 ? h('span', { class: 'share', text: pct(o.t / total) }) : null,
+          (o.items.length > 1 || o.items[0].currency !== S.base) ? h('span', { class: 'num', text: o.miss && !o.t ? t('row.noRate') : fmt(o.t, S.base) }) : null)), i),
+        sortList(kind, o.items, 'val').map(function (x) { return rowFor(kind, x, true); })));
+    });
   }
 
   /* ---------- settings (Ledger Suite settings pattern, see .settings in shared.css) ---------- */
