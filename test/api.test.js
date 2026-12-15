@@ -10,7 +10,7 @@ function start(opts = {}) {
   return new Promise((resolve) => {
     const server = app.listen(0, '127.0.0.1', () => {
       const base = `http://127.0.0.1:${server.address().port}`;
-      resolve({ base, close: () => new Promise((r) => server.close(r)) });
+      resolve({ base, db, close: () => new Promise((r) => server.close(r)) });
     });
   });
 }
@@ -375,6 +375,137 @@ test('backup export and restore round-trips every record', async () => {
   assert.equal(st.history.at(-1).l, 2500000);
   await s.close();
   await s2.close();
+});
+
+// Exports from `c`, restores into a fresh server, and checks that a second export holds the same data.
+async function assertRoundTrip(c, importHeaders = {}) {
+  const first = (await c.call('GET', '/api/export/backup.json')).json;
+  const s = await start();
+  const c2 = client(s.base);
+  await c2.call('POST', '/api/auth/register', { pin: PW });
+  const r = await c2.call('POST', '/api/import', first, importHeaders);
+  assert.equal(r.status, 200, r.json && r.json.error);
+  const second = (await c2.call('GET', '/api/export/backup.json')).json;
+  assert.deepEqual(second.data, first.data);
+  await s.close();
+  return first;
+}
+const shiftDay = (n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+
+test('a backup keeps display order, dates and every currency', async () => {
+  const s = await start();
+  const c = client(s.base);
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  await c.call('PUT', '/api/settings', { base: 'USD' });
+  // Same sort key on purpose: ties must keep their order too.
+  for (const [bank, note] of [['bca', '1'], ['BCA', '2'], ['Bca', '3'], ['Ägir "x", é 💰', 'line 1\nline 2'], ['bca', '4']]) {
+    await c.call('POST', '/api/accounts', { bank, name: 'Same', type: 'Savings', currency: 'USD', balance: -0.07, note }, { 'X-Client-Date': yesterday });
+  }
+  for (const cur of ['IDR', 'JPY', 'EUR']) {
+    await c.call('POST', '/api/assets', { name: 'Thing', category: 'Other', currency: cur, value: 1234567, acquired: '2020-02-29', note: cur });
+    await c.call('POST', '/api/liabilities', { name: 'Loan', lender: '', type: 'Other', currency: cur, balance: 0.1, interest: cur === 'EUR' ? null : 0, note: cur });
+    await c.call('PUT', '/api/rates/' + cur, { rate: 1 / 3 });
+  }
+  const file = await assertRoundTrip(c);
+  assert.deepEqual(file.data.accounts.filter((a) => a.name === 'Same').map((a) => a.note).slice(0, 4), ['1', '2', '3', '4']);
+  await s.close();
+});
+
+test('a backup restores the whole trend history without adding or changing days', async () => {
+  const s = await start();
+  const c = client(s.base);
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  await c.call('POST', '/api/accounts', { bank: 'A', type: 'Cash', currency: 'IDR', balance: 10 }, { 'X-Client-Date': yesterday });
+  // More than the 730 days the chart loads, and more than 5000 days.
+  const ins = s.db.prepare('INSERT INTO snapshots (user_id, day, accounts_total, assets_total, liabilities_total) VALUES (1, ?, ?, 0.1, 0)');
+  s.db.transaction(() => { for (let i = 2; i <= 5100; i++) ins.run(shiftDay(-i), i / 3); })();
+  const file = await assertRoundTrip(c);
+  assert.equal(file.data.history.length, 5100);
+  assert.equal((await c.call('GET', '/api/state')).json.history.length, 730); // the chart stays capped
+  await s.close();
+});
+
+test('a backup restores more than 5000 records', async () => {
+  const s = await start();
+  const c = client(s.base);
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  const ins = s.db.prepare("INSERT INTO accounts (id, user_id, bank, type, currency, balance_minor, note, updated_on) VALUES (?, 1, 'A', 'Cash', 'IDR', 1, ?, ?)");
+  s.db.transaction(() => { for (let i = 0; i < 12000; i++) ins.run('x' + i, 'n'.repeat(500), day); })();
+  const file = await assertRoundTrip(c); // also more than the old 5 MB body limit
+  assert.ok(JSON.stringify(file).length > 5 * 1024 * 1024);
+  await s.close();
+});
+
+test('a backup made ahead of the restoring device\'s time zone keeps its dates', async () => {
+  const s = await start();
+  const c = client(s.base);
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  const ahead = { 'X-Client-Date': shiftDay(1) };
+  const r = await c.call('POST', '/api/assets', { name: 'Ring', category: 'Valuables', currency: 'IDR', value: 1, acquired: shiftDay(2) }, ahead);
+  assert.equal(r.status, 200);
+  await assertRoundTrip(c, { 'X-Client-Date': yesterday });
+  await s.close();
+});
+
+test('values at the edge of the limits survive a backup', async () => {
+  const s = await start();
+  const c = client(s.base);
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  // Rounds up to exactly the maximum when stored in whole rupiah.
+  assert.equal((await c.call('POST', '/api/accounts', { bank: 'A', type: 'Cash', currency: 'IDR', balance: 9999999999999.6 })).status, 200);
+  // The length cut lands on a space.
+  assert.equal((await c.call('POST', '/api/accounts', { bank: 'B'.repeat(79) + ' tail', type: 'Cash', currency: 'USD', balance: 99999999.99 })).status, 200);
+  await assertRoundTrip(c);
+  await s.close();
+});
+
+test('restore rejects bad files with 4xx and leaves the data, PIN and session alone', async () => {
+  const s = await start();
+  const c = client(s.base);
+  assert.equal((await c.call('GET', '/api/export/backup.json')).status, 401);
+  assert.equal((await c.call('POST', '/api/import', {})).status, 401);
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  await c.call('POST', '/api/accounts', { bank: 'Keep', type: 'Cash', currency: 'IDR', balance: 5 });
+  await c.call('POST', '/api/assets', { name: 'Keep', category: 'Other', currency: 'USD', value: 5 });
+  await c.call('PUT', '/api/rates/USD', { rate: 16000 });
+  const res = await c.call('GET', '/api/export/backup.json');
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(Object.keys(res.json).sort(), ['app', 'data', 'exported', 'version']);
+  assert.deepEqual(Object.keys(res.json.data).sort(), ['accounts', 'assets', 'base', 'history', 'liabilities', 'rates']);
+  assert.doesNotMatch(res.text, /pin|password|hash|salt|session|\$2[aby]\$/i);
+
+  const before = (await c.call('GET', '/api/state')).json;
+  const notBackup = 'This file is not a Balance Sheet backup.';
+  const cases = [
+    [(f) => { f.app = 'garage-management'; }, notBackup],
+    [(f) => { f.version = 2; }, notBackup],
+    [(f) => { f.data = null; }, notBackup],
+    [(f) => { f.data = []; }, notBackup],
+    [(f) => { f.data.base = 'XXX'; }, /base currency/],
+    [(f) => { f.data.accounts = {}; }, /account list/],
+    [(f) => { f.data.accounts.push(null); }, 'Account 2 in the backup is not valid.'],
+    [(f) => { f.data.accounts.push({ ...f.data.accounts[0], balance: '5' }); }, 'Account 2 in the backup: Enter the balance as a number.'],
+    [(f) => { f.data.assets[0].currency = ['USD']; }, /^Asset 1 in the backup: /],
+    [(f) => { f.data.liabilities = [5]; }, 'Debt 1 in the backup is not valid.'],
+    [(f) => { f.data.rates = { IDR: 1 }; }, /IDR exchange rate/],
+    [(f) => { f.data.rates = { USD: null }; }, /USD exchange rate/],
+    [(f) => { f.data.history.push(null); }, /trend history/],
+    [(f) => { f.data.history[0].a = 'x'; }, /trend history/],
+  ];
+  for (const [edit, want] of cases) {
+    const f = structuredClone(res.json);
+    edit(f);
+    const r = await c.call('POST', '/api/import', f);
+    assert.equal(r.status, 400, edit.toString());
+    if (typeof want === 'string') assert.equal(r.json.error, want); else assert.match(r.json.error, want);
+  }
+  assert.equal((await c.call('POST', '/api/import', { pad: 'x'.repeat(20 * 1024 * 1024) })).status, 413);
+  assert.deepEqual((await c.call('GET', '/api/state')).json, before);
+
+  assert.equal((await c.call('POST', '/api/import', res.json)).status, 200);
+  assert.equal((await c.call('GET', '/api/state')).status, 200); // still signed in
+  assert.equal((await client(s.base).call('POST', '/api/auth/login', { pin: PW })).status, 200); // same PIN
+  await s.close();
 });
 
 test('sign out other devices keeps this session', async () => {

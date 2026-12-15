@@ -90,7 +90,8 @@ The interface is available in English (default) and Indonesian. The **EN / ID** 
 
 ## Backup and restore
 
-- **From the app:** Settings → Export & backup → **Download backup** (JSON). Restore it from the same place; a restore replaces everything.
+- **From the app:** Settings → Data & backup → **Download backup** saves one JSON file with all your records, exchange rates, base currency and trend history. It never contains your PIN. **Restore from backup** in the same place checks the whole file first, then replaces everything; you stay signed in and your PIN does not change. Files can be up to 20 MB.
+- **CSV files** are for viewing in a spreadsheet app and cannot be restored.
 - **Automatic:** the server writes a consistent copy of the database (`VACUUM INTO`, safe while running) to `data/backups/` every 24 hours and keeps the last 14 (see `BACKUP_*` above).
 - **Restore a database backup:** stop the app, then run `node restore.js data/backups/<file>.db`. It checks the file first and keeps the current database as `balance-sheet.db.before-restore-<time>`. With Docker:
 
@@ -151,7 +152,7 @@ All data routes need the session cookie. JSON in, JSON out. Each change returns 
 | `PUT /api/settings` | Base currency |
 | `PUT/DELETE /api/rates/:currency` | Exchange rates |
 | `GET /api/export/accounts.csv`, `/assets.csv`, `/liabilities.csv` | CSV export |
-| `GET /api/export/backup.json`, `POST /api/import` | Full backup and restore (restore replaces everything) |
+| `GET /api/export/backup.json`, `POST /api/import` | Full backup and restore (restore replaces everything; body up to 20 MB) |
 | `POST /api/auth/logout-others` | Sign out every other device |
 
 ## License

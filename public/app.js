@@ -1008,7 +1008,7 @@
     file.addEventListener('change', function () {
       var f = file.files && file.files[0];
       if (!f) return;
-      if (f.size > 5 * 1024 * 1024) { toast(t('exp.tooLarge')); return; }
+      if (f.size > 20 * 1024 * 1024) { toast(t('exp.tooLarge')); return; }
       f.text().then(function (txt) {
         var j;
         try { j = JSON.parse(txt); } catch (e) { throw new Error(t('exp.notJson')); }
@@ -1019,26 +1019,32 @@
         var b = $('import-confirm'); if (b) b.focus();
       }).catch(function (e) { toast(e.message); });
     });
+    var busy = false;
+    function setBusy(on) {
+      busy = on;
+      [].forEach.call($('set-data').querySelectorAll('button'), function (b) { b.disabled = on; });
+    }
     var confirm = pendingImport ? setConfirm('import-confirm', rich('exp.confirm', {
       cur: h('strong', { text: t('exp.records', { count: n }) }), inc: h('strong', { text: t('exp.records', { count: pendingImport.count }) }),
       file: pendingImport.name, saved: pendingImport.exported ? t('exp.saved', { date: fmtDate(String(pendingImport.exported).slice(0, 10)) }) : '' }), t('exp.replace'),
       function (btn) {
+        setBusy(true);
         setMutate(api('POST', 'api/import', pendingImport.body), t('exp.restored'), btn, function () { pendingImport = null; })
-          .then(function () { var r = $('restore-btn'); if (r && !pendingImport) r.focus(); });
+          .then(function () { setBusy(false); var r = $(pendingImport ? 'import-confirm' : 'restore-btn'); if (r) r.focus(); });
       },
-      function () { pendingImport = null; renderExport(); var r = $('restore-btn'); if (r) r.focus(); }) : null;
+      function () { if (busy) return; pendingImport = null; renderExport(); var r = $('restore-btn'); if (r) r.focus(); }) : null;
 
     setSection('set-data', t('settings.data'), t('exp.desc'), [
-      setRow(t('exp.sheets'), null, h('div', { class: 'set-actions' }, KIND_ORDER.map(function (k) {
-        // CSV column headers follow the language; the data itself stays as stored.
-        return h('a', { class: 'btn ghost', href: 'api/export/' + K[k].list + '.csv' + (I18N.lang === 'en' ? '' : '?lang=' + I18N.lang), download: true }, icon('download'), K[k].title);
-      })), { layout: 'block' }),
-      setRow(t('exp.full'), null, [
+      setRow(t('exp.full'), t('exp.fullDesc'), [
         h('div', { class: 'set-actions' },
-          h('a', { class: 'btn ghost', href: 'api/export/backup.json', download: true }, icon('download'), t('exp.download')),
+          h('a', { class: 'btn ghost', id: 'backup-download', href: 'api/export/backup.json', download: true }, icon('download'), t('exp.download')),
           restoreBtn),
         file
-      ], { layout: 'block', extra: confirm })
+      ], { layout: 'block', extra: confirm }),
+      setRow(t('exp.sheets'), t('exp.sheetsDesc'), h('div', { class: 'set-actions' }, KIND_ORDER.map(function (k) {
+        // CSV column headers follow the language; the data itself stays as stored.
+        return h('a', { class: 'btn ghost', href: 'api/export/' + K[k].list + '.csv' + (I18N.lang === 'en' ? '' : '?lang=' + I18N.lang), download: true }, icon('download'), K[k].title);
+      })), { layout: 'block' })
     ]);
   }
 

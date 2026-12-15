@@ -11,7 +11,6 @@ const LIABILITY_TYPES = ['Mortgage', 'Car loan', 'Credit card', 'Personal loan',
 const ZERO_DECIMAL = new Set(['IDR', 'JPY', 'KRW']);
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 const MAX_AMOUNT = 1e13;
-const MAX_IMPORT = 5000;
 const PIN_RE = /^\d{6}$/; // sign-in PIN: exactly 6 digits
 const PIN_MSG = 'Use a PIN of exactly 6 digits.';
 const MAX_FAILS = 5;
@@ -57,10 +56,11 @@ function clientDay(req) {
 }
 
 function str(v, max) {
-  return typeof v === 'string' ? v.trim().slice(0, max) : '';
+  return typeof v === 'string' ? v.trim().slice(0, max).trimEnd() : '';
 }
 function amount(v) {
-  if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) >= MAX_AMOUNT) return null;
+  // The maximum itself is allowed: a value just below it can round up to it when stored, and must restore from a backup.
+  if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > MAX_AMOUNT) return null;
   return v;
 }
 
@@ -184,6 +184,7 @@ function createApp(opts) {
     deleteRate: db.prepare('DELETE FROM rates WHERE user_id = ? AND currency = ?'),
     clearRates: db.prepare('DELETE FROM rates WHERE user_id = ?'),
     history: db.prepare('SELECT day, accounts_total, assets_total, liabilities_total FROM snapshots WHERE user_id = ? ORDER BY day DESC LIMIT 730'),
+    fullHistory: db.prepare('SELECT day, accounts_total, assets_total, liabilities_total FROM snapshots WHERE user_id = ? ORDER BY day'),
     upsertSnapshot: db.prepare(
       'INSERT INTO snapshots (user_id, day, accounts_total, assets_total, liabilities_total) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET accounts_total = excluded.accounts_total, assets_total = excluded.assets_total, liabilities_total = excluded.liabilities_total'
     ),
@@ -246,6 +247,8 @@ function createApp(opts) {
     q.upsertSnapshot.run(userId, day, sums.accounts, sums.assets, sums.liabilities);
   }
 
+  const historyOut = (h) => ({ d: h.day, a: h.accounts_total, s: h.assets_total, l: h.liabilities_total });
+
   function buildState(userId) {
     const st = {
       base: q.baseOf.get(userId).b,
@@ -254,7 +257,7 @@ function createApp(opts) {
       assetCategories: ASSET_CATEGORIES,
       liabilityTypes: LIABILITY_TYPES,
       rates: ratesFor(userId),
-      history: q.history.all(userId).reverse().map((h) => ({ d: h.day, a: h.accounts_total, s: h.assets_total, l: h.liabilities_total })),
+      history: q.history.all(userId).reverse().map(historyOut),
     };
     for (const k of kinds) st[k.name] = k.q.list.all(userId).map(k.out);
     return st;
@@ -287,7 +290,8 @@ function createApp(opts) {
     next();
   });
   // Backups can be larger than ordinary edits; everything else stays capped at 100 kB.
-  app.use('/api/import', express.json({ limit: '5mb' }));
+  // Signed-in users only, so nobody else can make the server parse a body this big.
+  app.use('/api/import', requireAuth, express.json({ limit: '20mb' }));
   app.use(express.json({ limit: '100kb' }));
   app.use((err, req, res, next) => {
     if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
@@ -541,7 +545,7 @@ function createApp(opts) {
   /* ---------- full backup & restore ---------- */
   app.get('/api/export/backup.json', requireAuth, (req, res) => {
     const st = buildState(req.user.id);
-    const data = { base: st.base, rates: st.rates, history: st.history };
+    const data = { base: st.base, rates: st.rates, history: q.fullHistory.all(req.user.id).map(historyOut) };
     for (const k of kinds) data[k.name] = st[k.name].map(({ id, ...rest }) => rest);
     const day = clientDay(req);
     res.set({ 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': `attachment; filename="balance-sheet-backup-${day}.json"` });
@@ -551,23 +555,25 @@ function createApp(opts) {
   // Replaces everything with the contents of a backup. Validated up front, applied in one transaction.
   app.post('/api/import', requireAuth, (req, res) => {
     const day = clientDay(req);
+    // Any device may have written the backup, including one in a time zone ahead of this one.
+    const latest = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10); // the latest day clientDay() accepts
     const b = req.body || {};
     const bad = (error) => res.status(400).json({ error });
-    if (b.app !== 'balance-sheet' || b.version !== 1 || !b.data || typeof b.data !== 'object') return bad('This file is not a Balance Sheet backup.');
+    if (b.app !== 'balance-sheet' || b.version !== 1 || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) return bad('This file is not a Balance Sheet backup.');
     const d = b.data;
     if (!CURRENCIES.includes(d.base)) return bad('The backup has an unsupported base currency.');
 
     const records = {};
     for (const k of kinds) {
       const list = d[k.name] == null ? [] : d[k.name];
-      if (!Array.isArray(list) || list.length > MAX_IMPORT) return bad(`The ${k.label.toLowerCase()} list in the backup is not valid.`);
+      if (!Array.isArray(list)) return bad(`The ${k.label.toLowerCase()} list in the backup is not valid.`);
       records[k.name] = [];
       for (let i = 0; i < list.length; i++) {
         const r = list[i];
         if (!r || typeof r !== 'object') return bad(`${k.label} ${i + 1} in the backup is not valid.`);
-        const v = k.validate(r, day);
+        const v = k.validate(r, latest);
         if (v.error) return bad(`${k.label} ${i + 1} in the backup: ${v.error}`);
-        const updated = isValidDate(r.updated) && dayDiff(r.updated, day) <= 1 ? r.updated : day;
+        const updated = isValidDate(r.updated) && r.updated <= latest ? r.updated : day;
         records[k.name].push({ v: v.value, updated });
       }
     }
@@ -581,14 +587,15 @@ function createApp(opts) {
     }
 
     const hist = d.history == null ? [] : d.history;
-    if (!Array.isArray(hist) || hist.length > MAX_IMPORT) return bad('The trend history in the backup is not valid.');
+    if (!Array.isArray(hist)) return bad('The trend history in the backup is not valid.');
     const fin = (n) => typeof n === 'number' && Number.isFinite(n);
     for (const h of hist) {
       if (!h || !isValidDate(h.d) || !fin(h.a) || !fin(h.s) || (h.l != null && !fin(h.l))) return bad('The trend history in the backup is not valid.');
     }
 
-    mutate(req, res, () => {
-      const uid = req.user.id;
+    // Not mutate(): its snapshot of today would add to or overwrite the restored history.
+    const uid = req.user.id;
+    db.transaction(() => {
       q.setBase.run(d.base, uid);
       q.clearRates.run(uid);
       q.clearSnapshots.run(uid);
@@ -598,7 +605,8 @@ function createApp(opts) {
       }
       for (const [c, r] of Object.entries(rates)) q.upsertRate.run(uid, c, r);
       for (const h of hist) q.upsertSnapshot.run(uid, h.d, h.a, h.s, h.l || 0);
-    });
+    })();
+    res.json(buildState(uid));
   });
 
   /* ---------- static + errors ---------- */
