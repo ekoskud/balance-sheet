@@ -465,10 +465,6 @@
     var f = focused && atPlace(focused);
     if (f) f.focus({ preventScroll: true });
   });
-  // A page restored from the back/forward cache missed the storage events sent while it was frozen: check again.
-  window.addEventListener('pageshow', function (e) {
-    if (e.persisted) window.dispatchEvent(new StorageEvent('storage', { key: 'suite-hide' }));
-  });
 
   function banner(msg) {
     var el = $('banner');

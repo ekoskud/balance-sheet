@@ -42,10 +42,12 @@
     onChange: function (fn) { subs.push(fn); }
   };
 
-  // Another tab (or another app on this origin) changed the setting.
-  window.addEventListener('storage', function (e) {
-    if (e.key !== KEY && e.key !== null) return;
+  function recheck() {
     var v = read();
     if (v !== hidden) { hidden = v; emit(); }
-  });
+  }
+  // Another tab (or another app on this origin) changed the setting.
+  window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) recheck(); });
+  // A page restored by the Back button (back/forward cache) missed the events sent while it was frozen.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) recheck(); });
 })();

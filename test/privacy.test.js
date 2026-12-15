@@ -9,14 +9,15 @@ const pub = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf
 
 /** Runs privacy.js as one browser tab on top of the given storage. */
 function tab(store) {
-  const listeners = [];
-  const window = { addEventListener: (type, fn) => { if (type === 'storage') listeners.push(fn); } };
+  const listeners = { storage: [], pageshow: [] };
+  const window = { addEventListener: (type, fn) => listeners[type].push(fn) };
   const localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => { store.set(k, String(v)); },
   };
   vm.runInNewContext(pub('privacy.js'), { window, localStorage, setTimeout });
-  return { privacy: window.SuitePrivacy, storage: (key) => listeners.forEach((fn) => fn({ key })) };
+  const fire = (type, e) => listeners[type].forEach((fn) => fn(e));
+  return { privacy: window.SuitePrivacy, storage: (key) => fire('storage', { key }), pageshow: (persisted) => fire('pageshow', { persisted }) };
 }
 
 test('hide amounts: off by default, stored under suite-hide', () => {
@@ -52,6 +53,16 @@ test('hide amounts: follows changes from other tabs', () => {
   b.storage('suite-hide');
   assert.deepEqual(seen, [true]);
   assert.equal(b.privacy.hidden, true);
+});
+
+test('hide amounts: a page restored by the Back button picks up a change it missed', () => {
+  const store = new Map();
+  const { privacy, pageshow } = tab(store);
+  store.set('suite-hide', '1');
+  pageshow(false);
+  assert.equal(privacy.hidden, false);
+  pageshow(true);
+  assert.equal(privacy.hidden, true);
 });
 
 test('hide amounts: loaded right after theme.js, before the app', () => {
