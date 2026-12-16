@@ -2,7 +2,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { openDb } = require('../db');
-const { createApp } = require('../app');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createApp, versionedIndexHtml } = require('../app');
 
 function start(opts = {}) {
   const db = openDb(':memory:');
@@ -541,6 +544,44 @@ test('localhost hardening: host allowlist, same-origin writes only, own cookie n
   assert.equal(await rawStatus(s2.base, '/api/health', 'balance.home.arpa'), 200);
   assert.equal(await rawStatus(s2.base, '/api/health', 'other.example'), 421);
   await s2.close();
+});
+
+test('version: the build id of the served page, without sign-in and without touching the session', async () => {
+  const s = await start();
+  const c = client(s.base);
+  let r = await c.call('GET', '/api/version');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(Object.keys(r.json), ['build']);
+  assert.match(r.json.build, /^[0-9a-f]{10}$/);
+  const metas = [...(await c.call('GET', '/')).text.matchAll(/<meta name="suite-build" content="([^"]*)">/g)].map((m) => m[1]);
+  assert.deepEqual(metas, [r.json.build]);
+  assert.deepEqual((await c.call('GET', '/api/health')).json, { ok: true });
+
+  await c.call('POST', '/api/auth/register', { pin: PW });
+  const sessions = () => s.db.prepare('SELECT * FROM sessions').all();
+  const before = sessions();
+  assert.equal(before.length, 1);
+  r = await c.call('GET', '/api/version');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.deepEqual(sessions(), before);
+  await s.close();
+});
+
+test('version: the build id changes only when a front-end file changes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-build-'));
+  try {
+    fs.cpSync(path.join(__dirname, '..', 'public'), dir, { recursive: true });
+    const first = versionedIndexHtml(dir).build;
+    assert.equal(versionedIndexHtml(dir).build, first);
+    const seen = new Set([first]);
+    for (const f of ['app.js', 'update.js', 'shared.css', 'index.html']) {
+      fs.appendFileSync(path.join(dir, f), '\n');
+      seen.add(versionedIndexHtml(dir).build);
+    }
+    assert.equal(seen.size, 5);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('index.html cache-busts local assets and versioned assets still load', async () => {

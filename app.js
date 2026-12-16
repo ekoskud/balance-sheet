@@ -26,16 +26,21 @@ const toMinor = (n, c) => Math.round(n * 10 ** exp(c));
 const fromMinor = (m, c) => m / 10 ** exp(c);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-/** Reads public/index.html once and appends ?v=<sha256 prefix> to local ./*.js and ./*.css URLs. */
+/**
+ * Reads public/index.html once and appends ?v=<sha256 prefix> to local ./*.js and ./*.css URLs. The build id is a hash
+ * of the result, so it changes only with the front end; public/update.js compares it with /api/version.
+ */
 function versionedIndexHtml(publicDir) {
   const fs = require('fs');
   const html = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
-  return html.replace(/(\s(?:href|src)=")\.\/([\w./-]+\.(?:js|css))"/g, (m, pre, file) => {
+  const page = html.replace(/(\s(?:href|src)=")\.\/([\w./-]+\.(?:js|css))"/g, (m, pre, file) => {
     const p = path.join(publicDir, file);
     if (!p.startsWith(publicDir + path.sep) || !fs.existsSync(p)) return m;
     const v = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 10);
     return `${pre}./${file}?v=${v}"`;
   });
+  const build = sha256(page).slice(0, 10);
+  return { build, html: page.replace('</head>', `  <meta name="suite-build" content="${build}">\n</head>`) };
 }
 
 function isValidDate(s) {
@@ -379,7 +384,12 @@ function createApp(opts) {
   }
   const lockedMsg = { error: 'Too many wrong PINs. Try again in 15 minutes.' };
 
+  // index.html is served with content-hashed asset URLs (?v=<hash>) so a CDN-forced browser
+  // cache TTL on .js/.css cannot keep stale assets alive after a deploy.
+  const index = versionedIndexHtml(path.join(__dirname, 'public'));
+
   app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/version', (req, res) => res.json({ build: index.build }));
   app.get('/api/config', (req, res) => res.json({ hubUrl }));
 
   app.get('/api/auth/status', (req, res) => {
@@ -611,12 +621,9 @@ function createApp(opts) {
 
   /* ---------- static + errors ---------- */
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
-  // index.html is served with content-hashed asset URLs (?v=<hash>) so a CDN-forced browser
-  // cache TTL on .js/.css cannot keep stale assets alive after a deploy.
-  const indexHtml = versionedIndexHtml(path.join(__dirname, 'public'));
   app.get(['/', '/index.html'], (req, res) => {
     res.set('Cache-Control', 'no-cache');
-    res.type('html').send(indexHtml);
+    res.type('html').send(index.html);
   });
   app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true, index: false }));
   // eslint-disable-next-line no-unused-vars
@@ -629,4 +636,4 @@ function createApp(opts) {
   return app;
 }
 
-module.exports = { createApp, SESSION_COOKIE, CURRENCIES, ACCOUNT_TYPES, ASSET_CATEGORIES, LIABILITY_TYPES };
+module.exports = { createApp, versionedIndexHtml, SESSION_COOKIE, CURRENCIES, ACCOUNT_TYPES, ASSET_CATEGORIES, LIABILITY_TYPES };

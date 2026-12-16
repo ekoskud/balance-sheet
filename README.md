@@ -133,7 +133,7 @@ The tests cover sign-in and PIN lockout, data isolation between users, validatio
 ### How it works
 
 - `server.js` starts the server; `app.js` holds the API; `db.js` holds the schema and migrations; `backup.js` and `restore.js` handle backups.
-- `public/` is the browser app (vanilla JavaScript, no build step); `public/strings.js` holds the English and Indonesian texts. `theme.js`, `privacy.js` and `i18n.js` hold the settings shared with the other suite apps.
+- `public/` is the browser app (vanilla JavaScript, no build step); `public/strings.js` holds the English and Indonesian texts. `theme.js`, `privacy.js` and `i18n.js` hold the settings shared with the other suite apps; `update.js` offers a reload when a newer release is live.
 - Amounts are stored as whole minor units (cents, or whole rupiah/yen/won) so sums do not drift.
 - The trend line stores one snapshot per day of your totals in your base currency. It starts once you have saved on two different days.
 - Changing the base currency clears exchange rates and the trend, because old numbers would no longer match.
@@ -146,6 +146,7 @@ All data routes need the session cookie. JSON in, JSON out. Each change returns 
 | Route | Purpose |
 | --- | --- |
 | `GET /api/health` | Health check (used by the Docker image) |
+| `GET /api/version` | Build id of the front end, no sign-in needed (used by the update prompt) |
 | `GET /api/config` | Client settings (`hubUrl`) |
 | `GET /api/auth/status` | Whether any user exists and whether registration is open |
 | `POST /api/auth/register`, `/login`, `/logout`, `/pin` | Account handling |

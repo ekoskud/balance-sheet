@@ -67,5 +67,5 @@ test('hide amounts: a page restored by the Back button picks up a change it miss
 
 test('hide amounts: loaded right after theme.js, before the app', () => {
   const scripts = [...pub('index.html').matchAll(/<script src="\.\/([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(scripts, ['theme.js', 'privacy.js', 'i18n.js', 'strings.js', 'app.js']);
+  assert.deepEqual(scripts, ['theme.js', 'privacy.js', 'i18n.js', 'update.js', 'strings.js', 'app.js']);
 });

@@ -238,6 +238,36 @@ label { margin-bottom: 6px; }
 /* Language toggle ("EN" / "ID"): an .iconbtn placed right after the theme toggle, wired by i18n.js via [data-lang-toggle]. */
 .iconbtn.lang-btn { font-family: var(--ds-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; line-height: 1; text-transform: uppercase; }
 
+/* Update prompt (update.js): floats above the bottom navigation on phones, bottom right on wide screens.
+   Above the page and the navigation, below dialogs (z-index 40+) and toasts (60). */
+#update-banner {
+  position: fixed; right: 24px; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 35; box-sizing: border-box; max-width: 420px;
+  display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 18px; border: 1px solid var(--ds-line-2); border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface); color: var(--ds-ink); box-shadow: var(--ds-shadow-lg); font-size: 13.5px; line-height: 1.35;
+}
+#update-banner .update-text { flex: 1; min-width: 0; margin-right: 12px; font-weight: 520; }
+#update-banner .btn { flex: none; }
+#update-banner .update-x {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: var(--ds-muted); cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+#update-banner .update-x:hover { background: var(--ds-surface-3); color: var(--ds-ink); }
+#update-banner .update-x svg { width: 18px; height: 18px; }
+@media (max-width: 899px) {
+  #update-banner {
+    left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); margin-left: auto;
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px)); padding-left: 16px;
+  }
+  /* No bottom navigation (lock screen): sit at the edge. */
+  body:not(:has(.bottom)) #update-banner { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  #update-banner .btn { min-height: 44px; }
+  #update-banner .update-x { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #update-banner { animation: ds-update-in 0.25s var(--ds-ease); }
+  @keyframes ds-update-in { from { opacity: 0; transform: translateY(10px); } }
+}
+
 /* ===== Settings page (Ledger Suite; keep identical in shared.css and Garasi index.css).
    Everything is scoped under .settings so it cannot collide with app classes (Kartu .meter .seg, Balance .set-row, global .btn.danger). ===== */
 .settings { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }

@@ -50,6 +50,9 @@ Shared by every app in the suite (hub, Balance Sheet, Kartu Kredit, Garasi). Kee
 | Loading | Memuat |
 | Something went wrong | Terjadi kesalahan |
 | Try again | Coba lagi |
+| A new version is available. | Versi baru sudah tersedia. |
+| Update (load the new version) | Perbarui |
+| Not now | Nanti saja |
 | This app needs JavaScript to run. | Aplikasi ini memerlukan JavaScript. |
 | Your data stays on your own server. | Data Anda tetap di server Anda sendiri. |
 | Private · Self-hosted | Privat · Self-hosted |
